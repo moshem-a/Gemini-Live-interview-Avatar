@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Interviewer-uploaded custom avatar images and voice samples — owner only.
+    match /accounts/{uid}/{allPaths=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Interview recordings. Candidates (anonymous auth) write once; nobody reads
+    // directly (the owner reads via a backend-minted signed URL).
+    match /recordings/{interviewId}/{sessionFile} {
+      allow create: if isSignedIn()
+                    && request.resource.size < 600 * 1024 * 1024
+                    && request.resource.contentType.matches('video/.*');
+      allow read, update, delete: if false;
+    }
+
+    // Default avatar/voice assets ship as static files under /defaults in the
+    // app build, so they are not stored here. Nothing else is publicly readable.
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "live-interview-system",
+  "type": "module",
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "predev": "node scripts/extractDefaults.js",
+    "dev-frontend": "npm run dev --prefix frontend",
+    "dev-backend": "npm run dev --prefix backend",
+    "dev": "concurrently \"npm run dev-frontend\" \"npm run dev-backend\"",
+    "prebuild": "node scripts/extractDefaults.js",
+    "build": "npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "seed": "node scripts/extractDefaults.js"
+  },
+  "devDependencies": {
+    "concurrently": "latest"
+  }
+}

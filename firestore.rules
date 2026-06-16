@@ -1,0 +1,76 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Interviewer profiles — owner only.
+    match /accounts/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Interview templates — full data (JD, weights). Owner only.
+    match /templates/{templateId} {
+      allow read: if isOwner(resource.data.ownerUid);
+      allow create: if isOwner(request.resource.data.ownerUid);
+      allow update, delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // Published, shareable interviews. The doc id is the candidate token.
+    // Anyone holding the link may GET (not LIST) the single doc while active.
+    // Only the owner may create/modify.
+    match /interviews/{token} {
+      allow get: if resource.data.status == 'active'
+                 && (resource.data.expiresAt == null || request.time < resource.data.expiresAt);
+      allow list: if false;
+      allow create: if isOwner(request.resource.data.ownerUid);
+      allow update, delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // Candidate sessions.
+    match /sessions/{sessionId} {
+      // Candidate (anonymous auth) creates their own session referencing an
+      // active interview. Cannot fabricate results or impersonate the owner.
+      function validNewSession() {
+        let s = request.resource.data;
+        let interview = get(/databases/$(database)/documents/interviews/$(s.token)).data;
+        return isSignedIn()
+          && s.candidateUid == request.auth.uid
+          && s.status == 'in_progress'
+          && !('evaluation' in s)
+          && interview.status == 'active'
+          && s.ownerUid == interview.ownerUid
+          && s.templateId == interview.templateId;
+      }
+
+      // Candidate may update transcript/recording while in progress, but never
+      // touch evaluation, ownerUid, token, or candidateUid.
+      function validCandidateUpdate() {
+        let s = request.resource.data;
+        return isSignedIn()
+          && resource.data.candidateUid == request.auth.uid
+          && resource.data.status in ['in_progress', 'completed']
+          && !('evaluation' in s)
+          && s.ownerUid == resource.data.ownerUid
+          && s.token == resource.data.token
+          && s.candidateUid == resource.data.candidateUid;
+      }
+
+      allow get: if isOwner(resource.data.ownerUid)
+                 || (isSignedIn() && resource.data.candidateUid == request.auth.uid
+                     && !('evaluation' in resource.data));
+      allow list: if isOwner(resource.data.ownerUid);
+      allow create: if validNewSession();
+      allow update: if isOwner(resource.data.ownerUid) || validCandidateUpdate();
+      allow delete: if isOwner(resource.data.ownerUid);
+      // NOTE: the `evaluation` field is written exclusively by the backend via
+      // the Admin SDK, which bypasses these rules.
+    }
+  }
+}

@@ -1,0 +1,21 @@
+substitutions:
+  _PROXY_HEADER: ''
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg=VITE_FIREBASE_API_KEY=AIzaSyCbSKpQKIEf4UiBpNyOo-CnzCDyWEb96Z8
+      - --build-arg=VITE_FIREBASE_AUTH_DOMAIN=agentic-system-488914.firebaseapp.com
+      - --build-arg=VITE_FIREBASE_PROJECT_ID=agentic-system-488914
+      - --build-arg=VITE_FIREBASE_STORAGE_BUCKET=agentic-system-488914-interviews
+      - --build-arg=VITE_FIREBASE_MESSAGING_SENDER_ID=880601596687
+      - --build-arg=VITE_FIREBASE_APP_ID=1:880601596687:web:9b6c4cf66a7c5b5a0c747a
+      - --build-arg=VITE_PROXY_HEADER=${_PROXY_HEADER}
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/interview/interview-studio
+      - .
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/interview/interview-studio
+options:
+  machineType: E2_HIGHCPU_8
+timeout: 1200s

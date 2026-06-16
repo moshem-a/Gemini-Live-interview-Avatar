@@ -1,0 +1,13 @@
+node_modules/
+dist/
+frontend/dist/
+frontend/public/defaults/
+*.local
+.env
+.env.*
+!.env.example
+backend/.env.local
+npm-debug.log*
+.DS_Store
+docs/
+/tmp/
