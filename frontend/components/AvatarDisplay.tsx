@@ -20,7 +20,7 @@ export const AvatarDisplay: React.FC<Props> = ({
   const [aspectRatio, setAspectRatio] = useState<number>(0.5625); // default 9:16
 
   return (
-    <div className={`relative transition-all duration-500 rounded-3xl overflow-hidden flex-shrink-0 bg-gray-50 dark:bg-gray-950 ${isConnected ? 'shadow-[0_0_40px_rgba(34,197,94,0.2)]' : 'shadow-lg'}`}
+    <div className={`relative transition-all duration-500 rounded-[28px] overflow-hidden flex-shrink-0 bg-slate-100 dark:bg-slate-900 ring-1 ring-black/5 dark:ring-white/10 ${isConnected ? 'shadow-[0_0_60px_-10px_rgba(99,102,241,0.5)]' : 'shadow-card'}`}
       style={{
         width: '100%',
         maxWidth: `min(85vw, 70%, 80vh * ${aspectRatio})`,
@@ -61,7 +61,7 @@ export const AvatarDisplay: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2.5 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full shadow-sm z-50 pointer-events-none">
+      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2.5 bg-black/55 backdrop-blur-md px-4 py-2 rounded-full ring-1 ring-white/10 shadow-lg z-50 pointer-events-none">
         <div className={`w-2.5 h-2.5 rounded-full ${error ? 'bg-red-500' :
             isLoading ? 'bg-yellow-500 animate-pulse shadow-[0_0_8px_rgba(234,179,8,0.8)]' :
               isConnected ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]' :

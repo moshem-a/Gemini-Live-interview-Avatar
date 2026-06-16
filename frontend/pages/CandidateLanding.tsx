@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getPublishedInterview } from '../services/db';
 import { languageName } from '../services/configMapper';
 import { avatarPosterSrc } from '../components/AvatarDisplay';
+import { Button, Card, Badge, inputCls, labelCls, Spinner } from '../components/ui';
 import type { PublishedInterview } from '../types/interview';
 
 export const CandidateLanding: React.FC = () => {
@@ -32,78 +33,64 @@ export const CandidateLanding: React.FC = () => {
     })();
   }, [token]);
 
-  if (loading) {
-    return <Centered>Loading…</Centered>;
-  }
-  if (error || !interview) {
-    return <Centered><span className="text-red-500">{error}</span></Centered>;
-  }
+  if (loading) return <Centered><Spinner className="text-brand-500" /></Centered>;
+  if (error || !interview) return <Centered><span className="text-rose-500">{error}</span></Centered>;
 
   const poster = avatarPosterSrc(interview.avatar);
-
-  const start = () => {
-    navigate(`/i/${token}/room`, { state: { language } });
-  };
+  const start = () => navigate(`/i/${token}/room`, { state: { language } });
 
   return (
-    <div className="flex flex-col items-center justify-center w-full min-h-screen bg-gray-50 dark:bg-gray-950 px-6 py-10">
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-gray-900 shadow-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
-        <div className="aspect-[9/16] max-h-[42vh] w-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-          <img src={poster} alt="Interviewer" className="w-full h-full object-cover" />
+    <div className="relative flex min-h-screen items-center justify-center px-5 py-10 overflow-hidden">
+      <div className="pointer-events-none absolute -top-32 -left-20 h-96 w-96 rounded-full bg-brand-500/15 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -right-20 h-96 w-96 rounded-full bg-violet-500/15 blur-3xl" />
+
+      <Card className="relative grid w-full max-w-3xl overflow-hidden md:grid-cols-2 animate-fade-up">
+        {/* Visual side */}
+        <div className="relative hidden md:block">
+          <img src={poster} alt="Interviewer" className="absolute inset-0 h-full w-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+          <div className="absolute bottom-5 left-5 right-5 text-white">
+            <Badge tone="brand" className="backdrop-blur bg-white/15 text-white ring-white/20">{interview.avatarEnabled ? '🎥 Live video avatar' : '🎙️ Voice interview'}</Badge>
+            <p className="mt-2 text-sm text-white/85">Your AI interviewer is ready when you are.</p>
+          </div>
         </div>
-        <div className="p-6">
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white">{interview.title || interview.role}</h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            You're about to start a live video interview with an AI interviewer for the{' '}
-            <span className="font-medium">{interview.role}</span> role.
+
+        {/* Form side */}
+        <div className="p-7 sm:p-8">
+          <Badge tone="slate" className="mb-3">{interview.interviewType}{interview.seniority ? ` · ${interview.seniority}` : ''}</Badge>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight">{interview.title || interview.role}</h1>
+          <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+            You're about to start a live interview for the <span className="font-semibold text-slate-700 dark:text-slate-200">{interview.role}</span> role.
           </p>
 
-          <div className="mt-5">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Language</label>
+          <div className="mt-6">
+            <label className={labelCls}>Interview language</label>
             {interview.candidateMayChooseLanguage && interview.allowedLanguages.length > 1 ? (
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-white"
-              >
-                {interview.allowedLanguages.map((l) => (
-                  <option key={l} value={l}>{languageName(l)}</option>
-                ))}
+              <select value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls}>
+                {interview.allowedLanguages.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
               </select>
             ) : (
-              <div className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2 text-gray-700 dark:text-gray-300">
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
                 {languageName(language)}
               </div>
             )}
           </div>
 
-          <label className="mt-5 flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
-            <span>
-              I consent to this interview being recorded
-              {interview.captureCandidateCamera ? ' (camera and microphone)' : ' (microphone)'} for
-              evaluation by the hiring team.
-            </span>
+          <label className="mt-5 flex items-start gap-2.5 text-sm text-slate-600 dark:text-slate-400 cursor-pointer">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 rounded accent-brand-600" />
+            <span>I consent to this interview being recorded {interview.captureCandidateCamera ? '(camera and microphone)' : '(microphone)'} for evaluation by the hiring team.</span>
           </label>
 
-          <button
-            onClick={start}
-            disabled={!consent}
-            className="mt-6 w-full rounded-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 transition-colors"
-          >
-            Continue
-          </button>
-          <p className="mt-3 text-xs text-gray-400 text-center">
-            You'll be asked to allow {interview.captureCandidateCamera ? 'camera and microphone' : 'microphone'} access.
+          <Button onClick={start} disabled={!consent} size="lg" className="mt-6 w-full">Continue →</Button>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            You'll be asked to allow {interview.captureCandidateCamera ? 'camera & microphone' : 'microphone'} access.
           </p>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };
 
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex items-center justify-center w-full h-screen bg-gray-50 dark:bg-gray-950 text-gray-500 dark:text-gray-400 px-6 text-center">
-    {children}
-  </div>
+  <div className="flex items-center justify-center w-full min-h-screen px-6 text-center text-slate-500 dark:text-slate-400">{children}</div>
 );

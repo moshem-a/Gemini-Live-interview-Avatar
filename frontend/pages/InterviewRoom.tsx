@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { AvatarDisplay, avatarPosterSrc } from '../components/AvatarDisplay';
 import { UserWebCamDisplay } from '../components/UserWebCamDisplay';
+import { Button, Card, Spinner } from '../components/ui';
 import { useMediaDevices } from '../hooks/useMediaDevices';
 import { useLiveSession } from '../hooks/useLiveSession';
 import { CompositeRecorder } from '../services/recorder';
@@ -184,17 +185,19 @@ export const InterviewRoom: React.FC = () => {
   if (phase === 'error') {
     return (
       <Centered>
-        <div className="text-center">
-          <p className="text-red-500 mb-4">{fatal}</p>
-          <button onClick={() => navigate(`/i/${token}`)} className="text-blue-600 underline">Back</button>
-        </div>
+        <Card className="p-8 text-center max-w-sm">
+          <div className="text-4xl mb-3">⚠️</div>
+          <p className="text-rose-500 mb-5">{fatal}</p>
+          <Button variant="secondary" onClick={() => navigate(`/i/${token}`)}>← Back</Button>
+        </Card>
       </Centered>
     );
   }
 
   return (
-    <div className="relative flex w-full h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
-      <div className="relative flex-1 flex flex-col items-center justify-center gap-4 py-8">
+    <div className="relative flex w-full h-screen overflow-hidden">
+      <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-[40rem] w-[40rem] rounded-full bg-brand-500/10 blur-3xl" />
+      <div className="relative flex-1 flex flex-col items-center justify-center gap-5 py-8">
         <AvatarDisplay
           videoRef={videoRef}
           hasVideo={hasVideo}
@@ -207,23 +210,11 @@ export const InterviewRoom: React.FC = () => {
         />
 
         {phase === 'live' && (
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsMuted((m) => !m)}
-              className={`px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
-                isMuted
-                  ? 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 border-red-300'
-                  : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700'
-              }`}
-            >
-              {isMuted ? 'Unmute' : 'Mute'}
-            </button>
-            <button
-              onClick={endInterview}
-              className="px-5 py-2 rounded-full text-sm font-bold bg-red-500 hover:bg-red-600 text-white shadow-md transition-colors"
-            >
-              End Interview
-            </button>
+          <div className="flex items-center gap-3 animate-fade-up">
+            <Button variant={isMuted ? 'danger' : 'secondary'} onClick={() => setIsMuted((m) => !m)}>
+              {isMuted ? '🔇 Unmute' : '🎙️ Mute'}
+            </Button>
+            <Button variant="danger" onClick={endInterview}>End interview</Button>
           </div>
         )}
       </div>
@@ -241,17 +232,15 @@ export const InterviewRoom: React.FC = () => {
       {phase === 'ready' && (
         <Overlay>
           <div className="text-center max-w-sm">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">You're all set</h2>
-            <p className="text-gray-500 dark:text-gray-400 mb-6">
-              When you click start, the interviewer will greet you and begin. Speak naturally —
-              answer out loud, just like a real interview.
+            <div className="mx-auto mb-4 h-14 w-14 rounded-2xl overflow-hidden ring-1 ring-black/5 shadow-glow animate-float">
+              <img src={poster} alt="" className="w-full h-full object-cover" />
+            </div>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight mb-2">You're all set</h2>
+            <p className="text-slate-500 dark:text-slate-400 mb-6">
+              When you click start, the interviewer will greet you and begin. Speak naturally — answer
+              out loud, just like a real interview.
             </p>
-            <button
-              onClick={beginInterview}
-              className="px-8 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-lg transition-colors"
-            >
-              Start Interview
-            </button>
+            <Button onClick={beginInterview} size="lg" className="w-full">Start interview</Button>
           </div>
         </Overlay>
       )}
@@ -259,35 +248,26 @@ export const InterviewRoom: React.FC = () => {
       {phase === 'submitting' && (
         <Overlay>
           <div className="text-center">
-            <Spinner />
-            <p className="mt-4 text-gray-700 dark:text-gray-200 font-medium">Submitting your interview…</p>
-            {progress > 0 && progress < 1 && (
-              <p className="mt-1 text-sm text-gray-400">{Math.round(progress * 100)}%</p>
-            )}
+            <Spinner className="mx-auto h-8 w-8 text-brand-500" />
+            <p className="mt-4 font-medium">Submitting your interview…</p>
+            {progress > 0 && progress < 1 && <p className="mt-1 text-sm text-slate-400">{Math.round(progress * 100)}%</p>}
           </div>
         </Overlay>
       )}
 
       {phase === 'preparing' && (
-        <Overlay><div className="text-center"><Spinner /><p className="mt-4 text-gray-500">Preparing…</p></div></Overlay>
+        <Overlay><div className="text-center"><Spinner className="mx-auto h-8 w-8 text-brand-500" /><p className="mt-4 text-slate-500">Preparing…</p></div></Overlay>
       )}
     </div>
   );
 };
 
 const Overlay: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-6">
-    <div className="rounded-3xl bg-white dark:bg-gray-900 shadow-2xl p-8">{children}</div>
+  <div className="absolute inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-6 animate-fade-in">
+    <Card className="p-8 sm:p-10 animate-fade-up">{children}</Card>
   </div>
 );
 
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex items-center justify-center w-full h-screen bg-gray-50 dark:bg-gray-950 px-6">{children}</div>
-);
-
-const Spinner: React.FC = () => (
-  <svg className="animate-spin mx-auto h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-  </svg>
+  <div className="flex items-center justify-center w-full h-screen px-6">{children}</div>
 );

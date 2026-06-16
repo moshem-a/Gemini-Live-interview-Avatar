@@ -4,25 +4,24 @@ import { useAuth } from '../lib/auth';
 import { getSession, getTemplate, setNextRound } from '../services/db';
 import { getRecordingUrl, finalizeSession } from '../services/api';
 import { languageName } from '../services/configMapper';
+import { Button, Card, Badge, AppHeader, Logo, Spinner } from '../components/ui';
 import type { Session, InterviewTemplate } from '../types/interview';
 
 function fmt(ms: number): string {
   const s = Math.floor(ms / 1000);
-  const m = Math.floor(s / 60);
-  return `${m}:${String(s % 60).padStart(2, '0')}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const ScoreRing: React.FC<{ score: number; size?: number }> = ({ score, size = 96 }) => {
-  const r = (size - 12) / 2;
+const ScoreRing: React.FC<{ score: number; size?: number }> = ({ score, size = 120 }) => {
+  const r = (size - 14) / 2;
   const c = 2 * Math.PI * r;
   const off = c * (1 - score / 100);
-  const color = score >= 75 ? '#22c55e' : score >= 50 ? '#f59e0b' : '#ef4444';
+  const color = score >= 75 ? '#10b981' : score >= 50 ? '#f59e0b' : '#ef4444';
   return (
-    <svg width={size} height={size} className="shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} stroke="#e5e7eb" strokeWidth="8" fill="none" />
-      <circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth="8" fill="none"
-        strokeDasharray={c} strokeDashoffset={off} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-gray-900 dark:fill-white font-bold" fontSize="22">{Math.round(score)}</text>
+    <svg width={size} height={size} className="shrink-0 -rotate-90">
+      <circle cx={size / 2} cy={size / 2} r={r} stroke="currentColor" className="text-slate-200 dark:text-white/10" strokeWidth="10" fill="none" />
+      <circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth="10" fill="none" strokeDasharray={c} strokeDashoffset={off} strokeLinecap="round" style={{ transition: 'stroke-dashoffset 1s ease' }} />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-slate-900 dark:fill-white font-extrabold rotate-90" style={{ transformOrigin: 'center' }} fontSize="26">{Math.round(score)}</text>
     </svg>
   );
 };
@@ -47,10 +46,9 @@ export const ResultsView: React.FC = () => {
       try {
         const idToken = await getIdToken();
         if (idToken) setVideoUrl((await getRecordingUrl(id, idToken)).url);
-      } catch (e) { /* recording may not be ready */ }
+      } catch { /* not ready */ }
     }
   };
-
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [id]);
 
   const seek = (ms: number) => {
@@ -69,17 +67,10 @@ export const ResultsView: React.FC = () => {
       await finalizeSession(id, idToken);
       await load();
       setMsg('Evaluation complete.');
-    } catch (e: any) {
-      setMsg(e?.message || 'Evaluation failed.');
-    } finally {
-      setEvaluating(false);
-    }
+    } catch (e: any) { setMsg(e?.message || 'Evaluation failed.'); } finally { setEvaluating(false); }
   };
 
-  const decideNextRound = async (schedule: boolean) => {
-    await setNextRound(id, { decided: true, schedule });
-    await load();
-  };
+  const decideNextRound = async (schedule: boolean) => { await setNextRound(id, { decided: true, schedule }); await load(); };
 
   const skillName = useMemo(() => {
     const map: Record<string, string> = {};
@@ -87,70 +78,63 @@ export const ResultsView: React.FC = () => {
     return map;
   }, [template]);
 
-  if (loading) return <div className="p-10 text-gray-400">Loading…</div>;
-  if (!session) return <div className="p-10 text-gray-400">Session not found. <Link to="/" className="text-blue-600">Back</Link></div>;
+  if (loading) return <Centered><Spinner className="text-brand-500" /></Centered>;
+  if (!session) return <Centered>Session not found. <Link to="/" className="text-brand-600 ml-1">Back</Link></Centered>;
 
   const ev = session.evaluation;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <header className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-        <Link to="/" className="text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">← Back</Link>
-        <span className="text-sm text-gray-500">{new Date(session.createdAt).toLocaleString()} · {languageName(session.candidateLanguage)}</span>
-      </header>
+    <div className="min-h-screen">
+      <AppHeader
+        left={<><Link to="/" className="text-slate-400 hover:text-slate-600">←</Link><Logo /><span className="font-display font-bold tracking-tight">Results</span></>}
+        right={<span className="text-sm text-slate-500">{new Date(session.createdAt).toLocaleString()} · {languageName(session.candidateLanguage)}</span>}
+      />
 
-      <main className="max-w-5xl mx-auto px-6 py-8 grid lg:grid-cols-[1fr_360px] gap-6">
-        <div className="space-y-6">
+      <main className="max-w-6xl mx-auto px-5 sm:px-6 py-8 grid lg:grid-cols-[1fr_380px] gap-6">
+        <div className="space-y-6 animate-fade-up">
           {!ev ? (
-            <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 text-center">
-              <p className="text-gray-600 dark:text-gray-300 mb-4">
+            <Card className="p-8 text-center">
+              <p className="text-slate-600 dark:text-slate-300 mb-4">
                 {session.status === 'in_progress' ? 'This interview is still in progress.' : 'No evaluation yet for this session.'}
               </p>
               {session.status !== 'in_progress' && (
-                <button onClick={runEvaluation} disabled={evaluating} className="rounded-full bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2.5 disabled:opacity-50">
-                  {evaluating ? 'Evaluating…' : 'Run evaluation'}
-                </button>
+                <Button onClick={runEvaluation} disabled={evaluating}>{evaluating ? <><Spinner className="h-4 w-4" /> Evaluating…</> : 'Run evaluation'}</Button>
               )}
-              {msg && <p className="mt-3 text-sm text-gray-500">{msg}</p>}
-            </div>
+              {msg && <p className="mt-3 text-sm text-slate-500">{msg}</p>}
+            </Card>
           ) : (
             <>
-              <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 flex items-center gap-6">
+              <Card className="p-6 flex items-center gap-6 bg-gradient-to-br from-white to-brand-50/40 dark:from-white/[0.04] dark:to-brand-500/[0.05]">
                 <ScoreRing score={ev.overallScore} />
                 <div>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                    ev.recommendation === 'pass' ? 'bg-green-100 text-green-700 dark:bg-green-500/10 dark:text-green-400'
-                      : ev.recommendation === 'fail' ? 'bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-400'
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'}`}>
-                    {ev.recommendation.toUpperCase()}
-                  </span>
-                  <h1 className="mt-2 text-lg font-bold text-gray-900 dark:text-white">{template?.title || template?.role || 'Interview'}</h1>
-                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{ev.summary}</p>
+                  <Badge tone={ev.recommendation === 'pass' ? 'green' : ev.recommendation === 'fail' ? 'red' : 'amber'} className="uppercase tracking-wide">{ev.recommendation}</Badge>
+                  <h1 className="mt-2 font-display text-xl font-extrabold tracking-tight">{template?.title || template?.role || 'Interview'}</h1>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{ev.summary}</p>
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6">
-                <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Skills</h2>
+              <Card className="p-6">
+                <h2 className="font-bold tracking-tight mb-4">Skills</h2>
                 <div className="space-y-4">
                   {ev.perSkill.map((ps) => (
                     <div key={ps.skillId}>
-                      <div className="flex justify-between text-sm mb-1">
-                        <span className="text-gray-700 dark:text-gray-300">{ps.skillName || skillName[ps.skillId] || ps.skillId}</span>
-                        <span className="font-medium text-gray-900 dark:text-white">{Math.round(ps.score)}</span>
+                      <div className="flex justify-between text-sm mb-1.5">
+                        <span className="text-slate-700 dark:text-slate-300 font-medium">{ps.skillName || skillName[ps.skillId] || ps.skillId}</span>
+                        <span className="font-bold">{Math.round(ps.score)}</span>
                       </div>
-                      <div className="h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-                        <div className="h-full rounded-full bg-blue-500" style={{ width: `${ps.score}%` }} />
+                      <div className="h-2.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                        <div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-violet-500" style={{ width: `${ps.score}%`, transition: 'width 1s ease' }} />
                       </div>
-                      <p className="mt-1 text-sm text-gray-500">{ps.rationale}</p>
+                      <p className="mt-1.5 text-sm text-slate-500">{ps.rationale}</p>
                       {ps.evidence?.map((q, i) => (
-                        <button key={i} onClick={() => seek(q.offsetMs)} className="mt-1 mr-2 text-xs text-blue-600 hover:underline">
+                        <button key={i} onClick={() => seek(q.offsetMs)} className="mt-1 mr-2 text-xs text-brand-600 hover:text-brand-500 hover:underline">
                           “{q.quote.slice(0, 60)}{q.quote.length > 60 ? '…' : ''}” [{fmt(q.offsetMs)}]
                         </button>
                       ))}
                     </div>
                   ))}
                 </div>
-              </div>
+              </Card>
 
               <div className="grid sm:grid-cols-2 gap-6">
                 <ListCard title="Strengths" items={ev.strengths} tone="green" />
@@ -161,63 +145,60 @@ export const ResultsView: React.FC = () => {
             </>
           )}
 
-          {/* Transcript */}
           {session.transcript?.length > 0 && (
-            <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6">
-              <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Transcript</h2>
-              <div className="space-y-2 max-h-96 overflow-auto">
+            <Card className="p-6">
+              <h2 className="font-bold tracking-tight mb-3">Transcript</h2>
+              <div className="space-y-2.5 max-h-96 overflow-auto pr-1">
                 {session.transcript.map((m, i) => (
-                  <div key={i} className="text-sm flex gap-2">
-                    <button onClick={() => seek(m.offsetMs)} className="text-xs text-gray-400 shrink-0 w-10 text-right hover:text-blue-600">{fmt(m.offsetMs)}</button>
-                    <span className={`font-medium ${m.role === 'model' ? 'text-blue-600' : 'text-gray-900 dark:text-white'}`}>{m.role === 'model' ? 'Interviewer' : 'Candidate'}:</span>
-                    <span className="text-gray-700 dark:text-gray-300">{m.text}</span>
+                  <div key={i} className="text-sm flex gap-2.5">
+                    <button onClick={() => seek(m.offsetMs)} className="text-xs text-slate-400 shrink-0 w-10 text-right hover:text-brand-600 pt-0.5">{fmt(m.offsetMs)}</button>
+                    <span className={`font-semibold shrink-0 ${m.role === 'model' ? 'text-brand-600' : 'text-slate-900 dark:text-white'}`}>{m.role === 'model' ? 'Interviewer' : 'Candidate'}:</span>
+                    <span className="text-slate-700 dark:text-slate-300">{m.text}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
           )}
         </div>
 
-        {/* Right column: recording + highlights + decision */}
-        <div className="space-y-6">
-          <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4">
-            <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Recording</h2>
+        {/* Right column */}
+        <div className="space-y-6 animate-fade-up">
+          <Card className="p-4 lg:sticky lg:top-20">
+            <h2 className="font-bold tracking-tight mb-3">Recording</h2>
             {videoUrl ? (
-              <video ref={videoRef} src={videoUrl} controls className="w-full rounded-xl bg-black" />
+              <video ref={videoRef} src={videoUrl} controls className="w-full rounded-xl bg-black aspect-[9/16] object-contain" />
             ) : (
-              <p className="text-sm text-gray-400">{session.recording ? 'Loading recording…' : 'No recording available.'}</p>
+              <div className="aspect-[9/16] rounded-xl bg-slate-100 dark:bg-white/5 grid place-items-center text-sm text-slate-400">{session.recording ? 'Loading recording…' : 'No recording available.'}</div>
             )}
-          </div>
+          </Card>
 
           {ev?.highlights && ev.highlights.length > 0 && (
-            <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4">
-              <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Key moments</h2>
-              <div className="space-y-1.5">
+            <Card className="p-4">
+              <h2 className="font-bold tracking-tight mb-3">Key moments</h2>
+              <div className="space-y-1">
                 {ev.highlights.map((h, i) => (
-                  <button key={i} onClick={() => seek(h.offsetMs)} className="w-full text-left flex items-start gap-2 text-sm rounded-lg px-2 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${h.sentiment === 'positive' ? 'bg-green-500' : h.sentiment === 'negative' ? 'bg-red-500' : 'bg-gray-400'}`} />
-                    <span className="text-gray-700 dark:text-gray-300 flex-1">{h.label}</span>
-                    <span className="text-xs text-gray-400">{fmt(h.offsetMs)}</span>
+                  <button key={i} onClick={() => seek(h.offsetMs)} className="w-full text-left flex items-start gap-2.5 text-sm rounded-xl px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                    <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${h.sentiment === 'positive' ? 'bg-emerald-500' : h.sentiment === 'negative' ? 'bg-rose-500' : 'bg-slate-400'}`} />
+                    <span className="text-slate-700 dark:text-slate-300 flex-1">{h.label}</span>
+                    <span className="text-xs text-slate-400">{fmt(h.offsetMs)}</span>
                   </button>
                 ))}
               </div>
-            </div>
+            </Card>
           )}
 
           {ev && (
-            <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4">
-              <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Decision</h2>
+            <Card className="p-4">
+              <h2 className="font-bold tracking-tight mb-3">Decision</h2>
               {session.nextRound?.decided ? (
-                <p className="text-sm text-gray-600 dark:text-gray-300">
-                  {session.nextRound.schedule ? '✅ Moving to the next round.' : '❌ Not progressing.'}
-                </p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">{session.nextRound.schedule ? '✅ Moving to the next round.' : '❌ Not progressing.'}</p>
               ) : (
                 <div className="flex gap-2">
-                  <button onClick={() => decideNextRound(true)} className="flex-1 rounded-full bg-green-600 hover:bg-green-700 text-white text-sm font-semibold py-2">Next round</button>
-                  <button onClick={() => decideNextRound(false)} className="flex-1 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-semibold py-2">Reject</button>
+                  <Button variant="success" size="sm" className="flex-1" onClick={() => decideNextRound(true)}>Next round</Button>
+                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => decideNextRound(false)}>Reject</Button>
                 </div>
               )}
-            </div>
+            </Card>
           )}
         </div>
       </main>
@@ -226,19 +207,23 @@ export const ResultsView: React.FC = () => {
 };
 
 const ListCard: React.FC<{ title: string; items: string[]; tone: 'green' | 'red' | 'amber' }> = ({ title, items, tone }) => {
-  const dot = tone === 'green' ? 'bg-green-500' : tone === 'red' ? 'bg-red-500' : 'bg-amber-500';
+  const dot = tone === 'green' ? 'bg-emerald-500' : tone === 'red' ? 'bg-rose-500' : 'bg-amber-500';
   return (
-    <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6">
-      <h2 className="font-semibold text-gray-900 dark:text-white mb-3">{title}</h2>
-      {items.length === 0 ? <p className="text-sm text-gray-400">—</p> : (
+    <Card className="p-6">
+      <h2 className="font-bold tracking-tight mb-3">{title}</h2>
+      {items.length === 0 ? <p className="text-sm text-slate-400">—</p> : (
         <ul className="space-y-2">
           {items.map((it, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />{it}
+            <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300">
+              <span className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${dot}`} />{it}
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </Card>
   );
 };
+
+const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex items-center justify-center w-full min-h-screen text-slate-500 dark:text-slate-400">{children}</div>
+);
