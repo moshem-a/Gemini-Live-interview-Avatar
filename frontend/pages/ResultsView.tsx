@@ -5,6 +5,7 @@ import { getSession, getTemplate, setNextRound } from '../services/db';
 import { getRecordingUrl, finalizeSession } from '../services/api';
 import { languageName } from '../services/configMapper';
 import { Button, Card, Badge, AppHeader, Logo, Spinner } from '../components/ui';
+import { RecordingPlayer } from '../components/RecordingPlayer';
 import type { Session, InterviewTemplate } from '../types/interview';
 
 function fmt(ms: number): string {
@@ -166,7 +167,7 @@ export const ResultsView: React.FC = () => {
           <Card className="p-4 lg:sticky lg:top-20">
             <h2 className="font-bold tracking-tight mb-3">Recording</h2>
             {videoUrl ? (
-              <video ref={videoRef} src={videoUrl} controls className="w-full rounded-xl bg-black aspect-[9/16] object-contain" />
+              <RecordingPlayer ref={videoRef} src={videoUrl} />
             ) : (
               <div className="aspect-[9/16] rounded-xl bg-slate-100 dark:bg-white/5 grid place-items-center text-sm text-slate-400">{session.recording ? 'Loading recording…' : 'No recording available.'}</div>
             )}
