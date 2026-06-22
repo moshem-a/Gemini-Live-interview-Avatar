@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Interview Studio — Pitch Deck</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #07071a;
+    --bg-2: #0d0b22;
+    --card: rgba(255,255,255,0.04);
+    --line: rgba(255,255,255,0.08);
+    --text: #e5e7f0;
+    --muted: #a1a1b8;
+    --brand-1: #6366F1;
+    --brand-2: #8B5CF6;
+    --brand-3: #D946EF;
+    --pink: #EC4899;
+    --green: #34D399;
+    --amber: #F59E0B;
+    --red: #F87171;
+    --cyan: #22D3EE;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body {
+    background:
+      radial-gradient(70rem 70rem at 110% -10%, rgba(99,102,241,0.22), transparent 60%),
+      radial-gradient(60rem 60rem at -10% 0%, rgba(139,92,246,0.18), transparent 55%),
+      radial-gradient(50rem 50rem at 50% 120%, rgba(217,70,239,0.14), transparent 60%),
+      var(--bg);
+  }
+
+  /* Subtle floating particles */
+  .particles { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+  .particles span {
+    position: absolute; display: block; width: 4px; height: 4px; border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    animation: float 20s linear infinite;
+  }
+  @keyframes float {
+    0% { transform: translateY(0) translateX(0); opacity: 0; }
+    10% { opacity: 1; }
+    100% { transform: translateY(-100vh) translateX(40px); opacity: 0; }
+  }
+
+  /* Header / footer */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 56px; padding: 0 28px;
+    display: flex; align-items: center; justify-content: space-between;
+    backdrop-filter: blur(20px); background: rgba(7,7,26,0.5);
+    border-bottom: 1px solid var(--line); z-index: 30;
+  }
+  .topbar .brand { display: flex; align-items: center; gap: 12px; font-family: 'Sora', sans-serif; font-weight: 700; letter-spacing: -0.01em; }
+  .progress { position: fixed; top: 56px; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.06); z-index: 29; }
+  .progress > div { height: 100%; background: linear-gradient(90deg, var(--brand-1), var(--brand-2), var(--brand-3)); transition: width 0.4s cubic-bezier(.21,1,.21,1); box-shadow: 0 0 12px rgba(139,92,246,0.6); }
+  .counter { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+
+  /* Slide stage */
+  .stage { position: absolute; inset: 56px 0 0 0; overflow: hidden; }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 56px 8vw 80px;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; transform: translateY(24px) scale(0.985);
+    transition: opacity 0.6s cubic-bezier(.21,1,.21,1), transform 0.6s cubic-bezier(.21,1,.21,1);
+    pointer-events: none; z-index: 1;
+    overflow-y: auto;
+  }
+  .slide.active { opacity: 1; transform: none; pointer-events: auto; z-index: 2; }
+
+  /* Typography */
+  .eyebrow { color: var(--brand-3); font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; font-size: 12px; margin-bottom: 14px; }
+  h1.title { font-family: 'Sora', sans-serif; font-weight: 800; letter-spacing: -0.025em; font-size: clamp(40px, 6vw, 76px); line-height: 1.02; margin: 0 0 18px; }
+  h1.hero { font-size: clamp(56px, 8vw, 120px); }
+  h2.section { font-family: 'Sora', sans-serif; font-weight: 800; letter-spacing: -0.02em; font-size: clamp(32px, 4vw, 56px); margin: 0 0 16px; line-height: 1.05; }
+  .lead { color: var(--muted); font-size: clamp(16px, 1.4vw, 22px); line-height: 1.55; max-width: 60ch; }
+  .gradient {
+    background: linear-gradient(90deg, #A5B4FC, #C4B5FD, #F0ABFC);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* Generic blocks */
+  .grid { display: grid; gap: 18px; }
+  .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 22px; backdrop-filter: blur(8px);
+    transition: transform 0.3s, border-color 0.3s, background 0.3s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: rgba(139,92,246,0.4); }
+  .card .icon { font-size: 26px; margin-bottom: 8px; display: block; }
+  .card .h { font-weight: 700; margin-bottom: 6px; font-size: 17px; }
+  .card .b { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+
+  .stat .num { font-family: 'Sora', sans-serif; font-weight: 800; font-size: clamp(36px, 4.5vw, 60px); line-height: 1; background: linear-gradient(90deg, var(--brand-1), var(--brand-3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat .lbl { color: var(--muted); font-size: 13px; margin-top: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px; background: rgba(139,92,246,0.12); color: #C4B5FD;
+    border: 1px solid rgba(139,92,246,0.3); font-size: 13px; font-weight: 600;
+  }
+  .badge.green { background: rgba(52,211,153,0.10); color: #6EE7B7; border-color: rgba(52,211,153,0.3); }
+  .badge.amber { background: rgba(245,158,11,0.10); color: #FCD34D; border-color: rgba(245,158,11,0.3); }
+  .badge.cyan  { background: rgba(34,211,238,0.10); color: #67E8F9; border-color: rgba(34,211,238,0.3); }
+
+  /* Code / prompt blocks */
+  pre.code {
+    margin: 0; background: #0b0b1f; border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; overflow: auto; font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    font-size: 13.5px; line-height: 1.55; color: #d8d8f0; max-height: 56vh;
+  }
+  .prompt {
+    background: linear-gradient(180deg, rgba(99,102,241,0.10), rgba(139,92,246,0.05));
+    border: 1px solid rgba(99,102,241,0.30); border-radius: 18px; padding: 22px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13.5px;
+    line-height: 1.6; color: #e6e6f7; white-space: pre-wrap; max-height: 56vh; overflow: auto;
+  }
+  .prompt b { color: #C4B5FD; font-weight: 600; }
+  .prompt em { color: #A5F3FC; font-style: normal; }
+  .prompt .v { color: #FCD34D; }
+
+  /* Mermaid */
+  .mermaid {
+    background: rgba(255,255,255,0.02); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px; display: flex; justify-content: center;
+  }
+  .mermaid svg { max-height: 60vh; width: 100% !important; height: auto !important; }
+
+  /* Logo mark */
+  .logo {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--brand-1), var(--brand-2), var(--brand-3));
+    display: inline-grid; place-items: center; box-shadow: 0 8px 30px -10px rgba(139,92,246,0.7);
+  }
+  .logo svg { width: 100%; height: 100%; }
+
+  /* Nav arrows */
+  .nav {
+    position: fixed; bottom: 24px; right: 28px; z-index: 31;
+    display: flex; gap: 10px;
+  }
+  .nav button {
+    width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(255,255,255,0.04); color: var(--text); font-size: 18px; cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.1s;
+  }
+  .nav button:hover { background: rgba(139,92,246,0.15); border-color: rgba(139,92,246,0.45); }
+  .nav button:active { transform: scale(0.96); }
+  .nav button:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .hint { position: fixed; bottom: 24px; left: 28px; z-index: 31; color: var(--muted); font-size: 12px; }
+  .hint kbd { font-family: inherit; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); }
+
+  /* Specific slide tweaks */
+  .hero-row { display: flex; align-items: center; gap: 22px; margin-bottom: 28px; }
+  .stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stack .pill { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stack .pill .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; }
+  .stack .pill .v { font-weight: 700; margin-top: 4px; font-size: 14.5px; }
+
+  .two-col { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 28px; align-items: start; }
+
+  .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .swatch { padding: 4px 10px; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+  /* Print / fullscreen safety */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(139,92,246,0.35); border-radius: 999px; }
+
+  @media (max-width: 800px) {
+    .slide { padding: 56px 5vw 80px; }
+    .grid.cols-3, .grid.cols-4 { grid-template-columns: 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+    .stack { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="particles" id="particles"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">
+      <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+        <rect width="48" height="48" rx="12" fill="transparent"/>
+        <path d="M13 13h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H23l-7 6v-6h-3a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4z" fill="#fff" fill-opacity="0.96"/>
+        <circle cx="24" cy="21.5" r="3.4" fill="#7C3AED"/>
+        <path d="M17.5 30c0-3.6 2.9-5.6 6.5-5.6s6.5 2 6.5 5.6z" fill="#7C3AED"/>
+        <path d="M36 3.5L37.2 6.8L40.5 8L37.2 9.2L36 12.5L34.8 9.2L31.5 8L34.8 6.8Z" fill="#fff"/>
+      </svg>
+    </span>
+    <span>Interview Studio</span>
+  </div>
+  <div class="counter"><span id="cur">1</span> / <span id="total">12</span></div>
+</header>
+<div class="progress"><div id="bar" style="width: 8%"></div></div>
+
+<main class="stage" id="stage">
+
+  <!-- 1: TITLE -->
+  <section class="slide active" data-title="Title">
+    <div class="hero-row">
+      <span class="logo" style="width:72px;height:72px;border-radius:18px;">
+        <svg viewBox="0 0 48 48"><path d="M13 13h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H23l-7 6v-6h-3a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4z" fill="#fff" fill-opacity="0.96"/><circle cx="24" cy="21.5" r="3.4" fill="#7C3AED"/><path d="M17.5 30c0-3.6 2.9-5.6 6.5-5.6s6.5 2 6.5 5.6z" fill="#7C3AED"/><path d="M36 3.5L37.2 6.8L40.5 8L37.2 9.2L36 12.5L34.8 9.2L31.5 8L34.8 6.8Z" fill="#fff"/></svg>
+      </span>
+      <span class="badge">🎥 Powered by Gemini 3.1 Live Avatar</span>
+    </div>
+    <h1 class="title hero"><span class="gradient">Interview Studio</span></h1>
+    <p class="lead" style="font-size:clamp(20px,1.8vw,28px);max-width:70ch;">
+      A live, multilingual interview platform where an AI avatar conducts the conversation,
+      records the session, and delivers a scored evaluation — automatically.
+    </p>
+    <div style="display:flex;gap:10px;margin-top:32px;flex-wrap:wrap;">
+      <span class="badge green">✅ 24/7 availability</span>
+      <span class="badge cyan">🌍 Any language</span>
+      <span class="badge amber">⏱️ Sub-second latency</span>
+      <span class="badge">🧠 Auto-scored</span>
+    </div>
+  </section>
+
+  <!-- 2: PROBLEM -->
+  <section class="slide" data-title="The Problem">
+    <div class="eyebrow">The Problem</div>
+    <h2 class="section">Hiring screens are <span class="gradient">slow, biased, and expensive</span></h2>
+    <p class="lead">Top-of-funnel interviewing eats hundreds of recruiter hours, varies wildly between interviewers, and creates terrible candidate experiences for everyone who isn't in the perfect time zone.</p>
+
+    <div class="grid cols-4" style="margin-top:36px;">
+      <div class="card stat"><span class="icon">⏳</span><div class="num">40+ days</div><div class="lbl">Average time to hire</div></div>
+      <div class="card stat"><span class="icon">📅</span><div class="num">15 hrs/wk</div><div class="lbl">Recruiter time on screening</div></div>
+      <div class="card stat"><span class="icon">💸</span><div class="num">$4,700</div><div class="lbl">Cost per hire (US avg)</div></div>
+      <div class="card stat"><span class="icon">📉</span><div class="num">~60%</div><div class="lbl">Candidates ghosted at screen stage</div></div>
+    </div>
+
+    <div class="grid cols-3" style="margin-top:24px;">
+      <div class="card"><span class="icon">🔁</span><div class="h">Repetitive</div><div class="b">The same 10 questions, hundreds of times, by humans who'd rather be doing strategic work.</div></div>
+      <div class="card"><span class="icon">🎭</span><div class="h">Inconsistent</div><div class="b">Every interviewer scores differently. Decisions hinge on who happened to be on the call.</div></div>
+      <div class="card"><span class="icon">🌐</span><div class="h">Hard to schedule</div><div class="b">Global candidates lose days to calendar Tetris before they ever speak with anyone.</div></div>
+    </div>
+  </section>
+
+  <!-- 3: SOLUTION -->
+  <section class="slide" data-title="The Solution">
+    <div class="eyebrow">The Solution</div>
+    <h2 class="section">An <span class="gradient">AI interviewer</span> that talks to candidates, in real time</h2>
+    <div class="two-col" style="margin-top:24px;">
+      <div>
+        <p class="lead">
+          <b style="color:#fff;">Gemini 3.1 Live Avatar</b> renders a lifelike, lip-synced video face
+          that listens and replies <em>in the same second</em> — over a bidirectional WebSocket.
+        </p>
+        <ul style="color:var(--muted);font-size:17px;line-height:1.8;margin-top:16px;padding-left:22px;">
+          <li>🧑‍💼 <b style="color:#fff;">Looks &amp; sounds human</b> — your branded avatar &amp; cloned voice</li>
+          <li>🗣️ <b style="color:#fff;">Conversational, not scripted</b> — real follow-ups, real pacing</li>
+          <li>🌐 <b style="color:#fff;">Any language</b> — admin picks allowed languages, candidate picks one</li>
+          <li>🧠 <b style="color:#fff;">Smart context</b> — system prompt assembled per role &amp; seniority</li>
+          <li>📼 <b style="color:#fff;">Recorded &amp; evaluated</b> — composite WebM + scored JSON report</li>
+        </ul>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;">
+          <span class="badge">🎥 Video avatar</span>
+          <span class="badge cyan">🎙️ Voice-only mode</span>
+          <span class="badge green">✨ AI-generated avatars</span>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#6366F1,#8B5CF6,#D946EF);padding:18px 22px;color:#fff;">
+          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.85;">Live session payload</div>
+          <div style="font-family:'Sora';font-weight:700;font-size:22px;margin-top:6px;">ai.live.connect()</div>
+        </div>
+        <pre class="code" style="border:0;border-top:1px solid var(--line);border-radius:0;background:#06061a;font-size:12.5px;"><span style="color:#a5b4fc;">{</span>
+  <span style="color:#fcd34d;">"model"</span>: <span style="color:#a7f3d0;">"gemini-3.1-flash-live-preview"</span>,
+  <span style="color:#fcd34d;">"responseModalities"</span>: <span style="color:#a7f3d0;">["VIDEO"]</span>,
+  <span style="color:#fcd34d;">"avatarConfig"</span>: <span style="color:#a5b4fc;">{</span>
+    <span style="color:#fcd34d;">"customizedAvatar"</span>: <span style="color:#a5b4fc;">{</span>
+      <span style="color:#fcd34d;">"imageData"</span>: <span style="color:#a7f3d0;">"&lt;base64 portrait&gt;"</span>,
+      <span style="color:#fcd34d;">"imageMimeType"</span>: <span style="color:#a7f3d0;">"image/jpeg"</span>
+    <span style="color:#a5b4fc;">}</span>
+  <span style="color:#a5b4fc;">}</span>,
+  <span style="color:#fcd34d;">"speechConfig"</span>: <span style="color:#a5b4fc;">{</span>
+    <span style="color:#fcd34d;">"languageCode"</span>: <span style="color:#a7f3d0;">"he-IL"</span>,
+    <span style="color:#fcd34d;">"voiceConfig"</span>: <span style="color:#a5b4fc;">{</span>
+      <span style="color:#fcd34d;">"replicatedVoiceConfig"</span>: <span style="color:#a5b4fc;">{</span>
+        <span style="color:#fcd34d;">"voiceSampleAudio"</span>: <span style="color:#a7f3d0;">"&lt;~20s WAV sample&gt;"</span>
+      <span style="color:#a5b4fc;">}</span>
+    <span style="color:#a5b4fc;">}</span>
+  <span style="color:#a5b4fc;">}</span>,
+  <span style="color:#fcd34d;">"systemInstruction"</span>: <span style="color:#a5b4fc;">{...persona + skills + language...}</span>
+<span style="color:#a5b4fc;">}</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4: USER FLOW -->
+  <section class="slide" data-title="User Flow">
+    <div class="eyebrow">How it works</div>
+    <h2 class="section">From <span class="gradient">job description</span> to scored evaluation, automatically</h2>
+    <div class="mermaid" style="margin-top:22px;">
+flowchart LR
+    classDef intv  fill:#1e1b4b,stroke:#8B5CF6,stroke-width:2px,color:#E0E7FF
+    classDef cand  fill:#0e2c34,stroke:#22D3EE,stroke-width:2px,color:#CFFAFE
+    classDef eval  fill:#3b0764,stroke:#D946EF,stroke-width:2px,color:#FAE8FF
+    classDef done  fill:#064e3b,stroke:#34D399,stroke-width:2px,color:#D1FAE5
+
+    A([📚 Pick starter<br/>template]):::intv --> B([✏️ Tweak<br/>JD → skills,<br/>avatar, voice]):::intv
+    B --> C([🚀 Publish<br/>+ shareable link]):::intv
+    C ==🔗==> D([🌍 Candidate picks<br/>language]):::cand
+    D --> E([🎥 Live interview<br/>+ recording]):::cand
+    E --> F([🧠 Gemini evaluation<br/>scores · evidence]):::eval
+    F --> G([📊 Results dashboard<br/>+ next round]):::done
+    </div>
+  </section>
+
+  <!-- 5: ARCHITECTURE -->
+  <section class="slide" data-title="System Architecture">
+    <div class="eyebrow">Architecture</div>
+    <h2 class="section">One container. <span class="gradient">Live everything.</span></h2>
+    <div class="mermaid" style="margin-top:22px;">
+flowchart LR
+    classDef ui    fill:#1e1b4b,stroke:#8B5CF6,stroke-width:2px,color:#E0E7FF
+    classDef back  fill:#064e3b,stroke:#34D399,stroke-width:2px,color:#D1FAE5
+    classDef fb    fill:#3b1d05,stroke:#F59E0B,stroke-width:2px,color:#FEF3C7
+    classDef vx    fill:#3b0764,stroke:#D946EF,stroke-width:2px,color:#FAE8FF
+
+    subgraph Browser["🖥️ Browser — React + Vite"]
+        IUI[Dashboard · Editor · Results]:::ui
+        CUI[Landing · Interview · Done]:::ui
+        SHIM[🪄 Vertex shim<br/>fetch + WebSocket]:::ui
+    end
+
+    subgraph Backend["🟢 Node + Express on Cloud Run"]
+        WS[/ws-proxy<br/>Live WebSocket/]:::back
+        REST[/api-proxy<br/>Vertex REST/]:::back
+        API[/api/* auth-gated<br/>parse-jd · finalize ·<br/>signed-url · gen-avatar/]:::back
+    end
+
+    subgraph Firebase["🟠 Firebase (managed)"]
+        AU[🔐 Auth<br/>Google + Anonymous]:::fb
+        FS[📚 Firestore]:::fb
+        GCS[🗄️ Cloud Storage]:::fb
+    end
+
+    subgraph Vertex["🟣 Vertex AI"]
+        LIVE[💬 Gemini 3.1<br/>Live Avatar]:::vx
+        IMG[🎨 Imagen 3]:::vx
+        TXT[📝 Gemini 2.5<br/>text]:::vx
+    end
+
+    Browser -- "Web SDK" --> Firebase
+    SHIM -.->|wss + REST| Backend
+    Backend ==>|ADC| Vertex
+    Backend -.->|Admin SDK| Firebase
+    </div>
+  </section>
+
+  <!-- 6: INTERVIEW PROMPT -->
+  <section class="slide" data-title="Interview Prompt">
+    <div class="eyebrow">The Brain · Part 1</div>
+    <h2 class="section">The <span class="gradient">interview prompt</span> is assembled per template</h2>
+    <p class="lead">Each interview sends a freshly composed system instruction to the Live model — persona, calibration to seniority, the skills to probe, the language lock, and behavioral guardrails. The JD itself never reaches the live model.</p>
+    <div class="prompt" style="margin-top:18px;">You are a professional, experienced job interviewer conducting a LIVE, spoken interview for the role of <b>"{role}"</b> (<b>{roleType}</b>).
+
+This is a <b>{interviewType}</b> interview. Calibrate to a <b>{seniority}</b> level: solid independent execution, sound judgment, and practical depth across the core skills.
+
+Over the course of the interview, assess the candidate on these competencies, weaving questions to cover each:
+<em>{skills.join(', ')}</em>
+
+<b>Conduct guidelines:</b>
+- Open by briefly introducing yourself and putting the candidate at ease.
+- Ask <b>ONE question at a time</b>. Listen, then ask natural follow-ups before moving on.
+- Keep your turns concise and conversational; let the candidate do most of the talking.
+- Stay warm but professional and neutral. <b>Do NOT reveal any scores, judgments, or feedback.</b>
+- If the candidate asks how they did, say the team will review and follow up.
+- Aim for about <span class="v">{targetDurationMin}</span> minutes.
+
+<b>LANGUAGE:</b> Conduct the entire interview strictly in <em>{language}</em>. Speak only in this language and do not switch.
+
+{extraInstructions}</div>
+  </section>
+
+  <!-- 7: JD -> SKILLS -->
+  <section class="slide" data-title="JD → Skills">
+    <div class="eyebrow">The Brain · Part 2</div>
+    <h2 class="section">Paste a JD, get <span class="gradient">weighted skills</span> automatically</h2>
+    <div class="two-col" style="margin-top:18px;">
+      <div>
+        <p class="lead">A separate Gemini call extracts the 4–8 competencies that actually matter and assigns relative weights — interviewers can edit them, but they almost never have to.</p>
+        <div class="card" style="margin-top:16px;">
+          <div class="h">Why it matters</div>
+          <div class="b" style="margin-top:6px;">The same JD becomes both a probing script for the live model <em>and</em> a scoring rubric for the evaluator. Same source of truth, two roles.</div>
+        </div>
+      </div>
+      <div class="prompt"><b>System:</b> You are an expert technical recruiter. From a job description, identify the 4–8 most important competencies an interviewer should assess. Assign each a weight (0–1) reflecting its relative importance; weights should sum to roughly 1. Prefer concrete, assessable skills over vague traits. Return JSON only.
+
+<b>User:</b>
+Role: <em>{role}</em>
+Role type: <em>{roleType}</em>
+Interview type: <em>{interviewType}</em> (<em>{seniority}</em>)
+
+Job description:
+<em>{jobDescription}</em>
+
+<b>Response schema:</b>
+{
+  "skills": [
+    { "name": <span class="v">string</span>, "weight": <span class="v">number</span>, "description": <span class="v">string</span> }
+  ]
+}</div>
+    </div>
+  </section>
+
+  <!-- 8: EVALUATION PROMPT -->
+  <section class="slide" data-title="Evaluation Prompt">
+    <div class="eyebrow">The Brain · Part 3</div>
+    <h2 class="section">After the call, <span class="gradient">a senior evaluator</span> scores the transcript</h2>
+    <p class="lead">Server-side. The model receives a timestamped transcript + JD + weighted skills, and returns a structured JSON report with evidence quotes tied to recording offsets — the quotes become clickable "seek the video" links in the UI.</p>
+    <div class="prompt" style="margin-top:16px;"><b>System:</b> You are an impartial senior hiring evaluator. Score the CANDIDATE strictly on evidence in the transcript — <b>never invent</b>. Calibrate expectations to the seniority and interview type.
+
+For each skill, give a <em>0–100 score</em>, a short rationale, and cite 1–3 candidate quotes <b>with their offsetMs</b> (copy the ms value from the transcript line you are quoting).
+
+Provide concise <em>strengths</em>, <em>weaknesses</em>, <em>improvement areas</em>, and 3–6 key-moment <em>highlights</em> with offsetMs.
+
+Return JSON only.
+
+<b>User:</b>
+## Role
+<em>{role}</em> · interview type: <em>{interviewType}</em> · seniority: <em>{seniority}</em>
+
+## Job description
+<em>{jobDescription}</em>
+
+## Skills to assess (use these exact skillId values)
+- <span class="v">sk_001</span> :: Communication (weight 0.30)
+- <span class="v">sk_002</span> :: Problem solving (weight 0.25)
+- ...
+
+## Transcript (offsets are ms from the start of the recording)
+[0s | 0ms] INTERVIEWER: Hi, thanks for joining...
+[7s | 7240ms] CANDIDATE: Yeah, so my background is...
+[18s | 18120ms] INTERVIEWER: Can you tell me about a time...
+...</div>
+  </section>
+
+  <!-- 9: EVALUATION OUTPUT -->
+  <section class="slide" data-title="Scoring & Output">
+    <div class="eyebrow">The Output</div>
+    <h2 class="section">Structured JSON in &mdash; <span class="gradient">a real decision</span> out</h2>
+    <div class="two-col" style="margin-top:18px;">
+      <pre class="code" style="font-size:12.5px;line-height:1.55;"><span style="color:#a5b4fc;">{</span>
+  <span style="color:#fcd34d;">"overallScore"</span>: <span style="color:#a7f3d0;">78</span>,    <span style="color:#6b7280;">// weighted mean (server-computed)</span>
+  <span style="color:#fcd34d;">"recommendation"</span>: <span style="color:#a7f3d0;">"pass"</span>,
+  <span style="color:#fcd34d;">"summary"</span>: <span style="color:#a7f3d0;">"Strong communication and problem solving;</span>
+              <span style="color:#a7f3d0;">borderline on system-design depth."</span>,
+  <span style="color:#fcd34d;">"perSkill"</span>: [
+    <span style="color:#a5b4fc;">{</span>
+      <span style="color:#fcd34d;">"skillId"</span>: <span style="color:#a7f3d0;">"sk_002"</span>,
+      <span style="color:#fcd34d;">"skillName"</span>: <span style="color:#a7f3d0;">"Problem solving"</span>,
+      <span style="color:#fcd34d;">"score"</span>: <span style="color:#a7f3d0;">82</span>,
+      <span style="color:#fcd34d;">"rationale"</span>: <span style="color:#a7f3d0;">"Decomposed the rate-limiter task</span>
+                   <span style="color:#a7f3d0;">into queues, leaky bucket, fairness."</span>,
+      <span style="color:#fcd34d;">"evidence"</span>: [
+        <span style="color:#a5b4fc;">{</span> <span style="color:#fcd34d;">"quote"</span>: <span style="color:#a7f3d0;">"I'd use a token bucket per user..."</span>,
+          <span style="color:#fcd34d;">"offsetMs"</span>: <span style="color:#a7f3d0;">428000</span> <span style="color:#a5b4fc;">}</span>
+      ]
+    <span style="color:#a5b4fc;">}</span>
+  ],
+  <span style="color:#fcd34d;">"strengths"</span>: [<span style="color:#a7f3d0;">"...", "..."</span>],
+  <span style="color:#fcd34d;">"weaknesses"</span>: [<span style="color:#a7f3d0;">"..."</span>],
+  <span style="color:#fcd34d;">"improvementAreas"</span>: [<span style="color:#a7f3d0;">"..."</span>],
+  <span style="color:#fcd34d;">"highlights"</span>: [
+    <span style="color:#a5b4fc;">{</span> <span style="color:#fcd34d;">"offsetMs"</span>: <span style="color:#a7f3d0;">82000</span>,
+      <span style="color:#fcd34d;">"label"</span>: <span style="color:#a7f3d0;">"Great STAR example"</span>,
+      <span style="color:#fcd34d;">"sentiment"</span>: <span style="color:#a7f3d0;">"positive"</span> <span style="color:#a5b4fc;">}</span>
+  ]
+<span style="color:#a5b4fc;">}</span></pre>
+      <div>
+        <h3 style="font-family:'Sora';font-weight:800;font-size:24px;margin:0 0 12px;">Why structured JSON?</h3>
+        <div class="grid" style="grid-template-columns:1fr;gap:12px;">
+          <div class="card"><div class="h">🎯 Deterministic scoring</div><div class="b">The model proposes per-skill scores, the server computes the weighted overall — no LLM math drift.</div></div>
+          <div class="card"><div class="h">⏱️ Clickable evidence</div><div class="b">Every quote carries a recording offset → one click jumps the video to the exact moment.</div></div>
+          <div class="card"><div class="h">🚦 Auto recommendation</div><div class="b">pass / borderline / fail derived from a configurable threshold — same rule for every candidate.</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10: STARTUP OPTIMIZATIONS -->
+  <section class="slide" data-title="Performance">
+    <div class="eyebrow">Engineering</div>
+    <h2 class="section">From <span class="gradient">click to talking avatar</span> in under 3 seconds</h2>
+    <p class="lead">The Live API has a heavy first-turn: it sends a portrait + a voice sample + a multi-paragraph system prompt over a fresh WebSocket. Four optimizations collapse that delay.</p>
+    <div class="grid cols-2" style="margin-top:24px;">
+      <div class="card"><span class="icon">✂️</span><div class="h">Voice sample trimmed at build</div><div class="b">A custom WAV trimmer reduces the cloning sample from <b>5.5 MB → 1.8 MB</b>. Smaller fetch + smaller setup payload.</div></div>
+      <div class="card"><span class="icon">⚡</span><div class="h">Prewarm on "Continue"</div><div class="b">The click that picks language also kicks off asset fetch, base64 build, anonymous sign-in, and mic/camera permission — in parallel with route change.</div></div>
+      <div class="card"><span class="icon">👋</span><div class="h">Auto-greet trigger</div><div class="b">After <code>setupComplete</code> the backend sends a hidden cue so the avatar speaks first instead of waiting silently for the candidate to start.</div></div>
+      <div class="card"><span class="icon">🎚️</span><div class="h">One audio graph, two consumers</div><div class="b">A single <code>MediaElementAudioSourceNode</code> powers both playback <em>and</em> the recording tap — never recreate it, or you silence the avatar.</div></div>
+    </div>
+  </section>
+
+  <!-- 11: TECH STACK -->
+  <section class="slide" data-title="Tech Stack">
+    <div class="eyebrow">What it's built with</div>
+    <h2 class="section">A <span class="gradient">single-container</span> Google Cloud app</h2>
+    <div class="stack" style="margin-top:24px;">
+      <div class="pill"><div class="k">Frontend</div><div class="v">React 18 · Vite · TS · Tailwind</div></div>
+      <div class="pill"><div class="k">Live AI</div><div class="v">Gemini 3.1 Live Avatar</div></div>
+      <div class="pill"><div class="k">Text AI</div><div class="v">Gemini 2.5 (JD + Eval)</div></div>
+      <div class="pill"><div class="k">Image AI</div><div class="v">Imagen 3 (avatars)</div></div>
+      <div class="pill"><div class="k">Backend</div><div class="v">Node + Express</div></div>
+      <div class="pill"><div class="k">Auth</div><div class="v">Firebase — Google + Anonymous</div></div>
+      <div class="pill"><div class="k">Database</div><div class="v">Firestore</div></div>
+      <div class="pill"><div class="k">Storage</div><div class="v">Cloud Storage</div></div>
+      <div class="pill"><div class="k">Recording</div><div class="v">MediaRecorder — WebM (VP8/Opus)</div></div>
+      <div class="pill"><div class="k">Hosting</div><div class="v">Cloud Run · timeout 3600s</div></div>
+      <div class="pill"><div class="k">CI</div><div class="v">Cloud Build · Artifact Registry</div></div>
+      <div class="pill"><div class="k">Auth model</div><div class="v">ADC (no key files)</div></div>
+    </div>
+    <div class="grid cols-3" style="margin-top:22px;">
+      <div class="card"><div class="h">Why a proxy?</div><div class="b">Live API needs server-side OAuth. A tiny shim in the browser redirects all Vertex calls through <code>/ws-proxy</code> + <code>/api-proxy</code>.</div></div>
+      <div class="card"><div class="h">Why anonymous auth?</div><div class="b">Lets Firestore rules pin a candidate session to a single browser without showing any UI or PII.</div></div>
+      <div class="card"><div class="h">Why one container?</div><div class="b">Same instance serves the SPA, terminates the WS proxy, and runs the API — sticky, simple, cheap.</div></div>
+    </div>
+  </section>
+
+  <!-- 12: ROADMAP -->
+  <section class="slide" data-title="What's next">
+    <div class="eyebrow">Roadmap</div>
+    <h2 class="section">What this <span class="gradient">unlocks next</span></h2>
+    <div class="grid cols-3" style="margin-top:22px;">
+      <div class="card"><span class="icon">🔁</span><div class="h">Multi-round flows</div><div class="b">Auto-promote candidates from screen → technical → cultural fit, with each round's results feeding the next.</div></div>
+      <div class="card"><span class="icon">🪝</span><div class="h">ATS integrations</div><div class="b">Webhook results into Greenhouse / Lever / Workday so recruiters live in one place.</div></div>
+      <div class="card"><span class="icon">👥</span><div class="h">Co-pilot mode</div><div class="b">A human interviewer joins, and the avatar suggests follow-up questions, scores live, and drafts notes.</div></div>
+      <div class="card"><span class="icon">🌐</span><div class="h">Role packs</div><div class="b">Pre-tuned starter packs per industry — legal, healthcare, education, hospitality.</div></div>
+      <div class="card"><span class="icon">🎓</span><div class="h">Interview coach</div><div class="b">Same engine, flipped — candidates practice and get feedback before real interviews.</div></div>
+      <div class="card"><span class="icon">📈</span><div class="h">Calibration analytics</div><div class="b">Track score distributions and pass rates per template; surface bias and tune thresholds.</div></div>
+    </div>
+
+    <div style="margin-top:36px;padding:26px 28px;border-radius:18px;background:linear-gradient(90deg,rgba(99,102,241,.12),rgba(217,70,239,.12));border:1px solid rgba(139,92,246,.35);">
+      <div style="font-family:'Sora';font-weight:800;font-size:28px;line-height:1.15;">
+        <span class="gradient">A scalable interviewer</span> that's available 24/7, in any language, with consistent scoring.
+      </div>
+      <div style="color:var(--muted);margin-top:8px;">Built on Gemini 3.1 Live Avatar · Vertex AI · Firebase · Cloud Run</div>
+    </div>
+  </section>
+
+</main>
+
+<div class="nav">
+  <button id="prev" aria-label="Previous">‹</button>
+  <button id="next" aria-label="Next">›</button>
+</div>
+<div class="hint">Use <kbd>←</kbd> <kbd>→</kbd> or click · <kbd>F</kbd> fullscreen</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      fontFamily: 'Inter, sans-serif',
+      primaryColor: '#1e1b4b',
+      primaryTextColor: '#E0E7FF',
+      primaryBorderColor: '#8B5CF6',
+      lineColor: '#a5b4fc',
+      mainBkg: '#1e1b4b',
+      tertiaryColor: '#3b0764',
+    },
+    flowchart: { curve: 'basis' },
+  });
+
+  // Particles
+  const pcontainer = document.getElementById('particles');
+  for (let i = 0; i < 28; i++) {
+    const s = document.createElement('span');
+    s.style.left = Math.random() * 100 + '%';
+    s.style.bottom = (-Math.random() * 30) + '%';
+    s.style.animationDuration = (16 + Math.random() * 18) + 's';
+    s.style.animationDelay = (Math.random() * 12) + 's';
+    s.style.width = s.style.height = (2 + Math.random() * 4) + 'px';
+    s.style.background = `hsla(${260 + Math.random() * 60}, 80%, 75%, ${0.15 + Math.random() * 0.25})`;
+    pcontainer.appendChild(s);
+  }
+
+  // Slide nav
+  const slides = [...document.querySelectorAll('.slide')];
+  document.getElementById('total').textContent = slides.length;
+  let idx = 0;
+  function go(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    slides[idx].classList.remove('active');
+    slides[n].classList.add('active');
+    idx = n;
+    document.getElementById('cur').textContent = idx + 1;
+    document.getElementById('bar').style.width = ((idx + 1) / slides.length * 100) + '%';
+    document.getElementById('prev').disabled = idx === 0;
+    document.getElementById('next').disabled = idx === slides.length - 1;
+    history.replaceState(null, '', '#' + (idx + 1));
+  }
+  document.getElementById('prev').onclick = () => go(idx - 1);
+  document.getElementById('next').onclick = () => go(idx + 1);
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(idx + 1); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(idx - 1); }
+    else if (e.key.toLowerCase() === 'f') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    } else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(slides.length - 1);
+  });
+  // Tap left/right thirds of screen to advance
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('button, a, pre, .nav, .mermaid, input, textarea, select')) return;
+    if (e.clientX < window.innerWidth * 0.30) go(idx - 1);
+    else if (e.clientX > window.innerWidth * 0.70) go(idx + 1);
+  });
+  // Deep link
+  const hash = parseInt(location.hash.replace('#', '')) - 1;
+  if (!isNaN(hash) && hash >= 0 && hash < slides.length) go(hash);
+  else go(0);
+</script>
+</body>
+</html>
