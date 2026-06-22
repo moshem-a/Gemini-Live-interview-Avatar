@@ -8,6 +8,22 @@
 /** BCP-47 language code, e.g. "en-US", "he-IL", "es-ES". */
 export type LanguageCode = string;
 
+/** The single super-admin email allowed to approve new interviewers. */
+export const SUPER_ADMIN_EMAIL = 'admin@moshem.altostrat.com';
+
+export type UserStatus = 'pending' | 'approved' | 'rejected';
+
+export interface UserRecord {
+  uid: string;
+  email: string;
+  displayName?: string;
+  photoURL?: string;
+  status: UserStatus;
+  createdAt: number;
+  approvedAt?: number;
+  approvedBy?: string;
+}
+
 export type InterviewType = 'behavioral' | 'technical' | 'mixed';
 export type Seniority = 'junior' | 'mid' | 'senior';
 export type Recommendation = 'pass' | 'fail' | 'borderline';

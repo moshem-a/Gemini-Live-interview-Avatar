@@ -10,6 +10,7 @@ import {
 import { db } from '../lib/firebase';
 import type {
   InterviewTemplate, PublishedInterview, Session, TranscriptEntry, RecordingMeta,
+  UserRecord, UserStatus,
 } from '../types/interview';
 
 function requireDb() {
@@ -30,6 +31,50 @@ export function newId(prefix = ''): string {
   crypto.getRandomValues(bytes);
   const s = btoa(String.fromCharCode(...bytes)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
   return prefix ? `${prefix}_${s}` : s;
+}
+
+// ---- Users / approval ----------------------------------------------------
+
+export async function getUserRecord(uid: string): Promise<UserRecord | null> {
+  const snap = await getDoc(doc(requireDb(), 'users', uid));
+  return snap.exists() ? (snap.data() as UserRecord) : null;
+}
+
+/** Create the user's record if it doesn't exist. Idempotent. */
+export async function ensureUserRecord(
+  uid: string,
+  email: string,
+  displayName: string | null,
+  photoURL: string | null,
+  initialStatus: UserStatus,
+): Promise<UserRecord> {
+  const ref = doc(requireDb(), 'users', uid);
+  const existing = await getDoc(ref);
+  if (existing.exists()) return existing.data() as UserRecord;
+  const record: UserRecord = {
+    uid,
+    email,
+    displayName: displayName || undefined,
+    photoURL: photoURL || undefined,
+    status: initialStatus,
+    createdAt: Date.now(),
+    ...(initialStatus === 'approved' ? { approvedAt: Date.now(), approvedBy: 'self' } : {}),
+  };
+  await setDoc(ref, record);
+  return record;
+}
+
+export async function listUsers(): Promise<UserRecord[]> {
+  const snap = await getDocs(collection(requireDb(), 'users'));
+  return snap.docs.map((d) => d.data() as UserRecord);
+}
+
+export async function setUserStatus(uid: string, status: UserStatus, approvedBy: string): Promise<void> {
+  await updateDoc(doc(requireDb(), 'users', uid), {
+    status,
+    approvedAt: Date.now(),
+    approvedBy,
+  });
 }
 
 // ---- Templates -----------------------------------------------------------

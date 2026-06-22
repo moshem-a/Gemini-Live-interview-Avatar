@@ -4,13 +4,17 @@ import { useAuth } from '../lib/auth';
 import { Button, Card, GradientText, Logo } from '../components/ui';
 
 export const Login: React.FC = () => {
-  const { user, loading, ready, signInWithGoogle } = useAuth();
+  const { user, loading, ready, recordReady, userRecord, isSuperAdmin, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user && !user.isAnonymous) navigate('/', { replace: true });
-  }, [user, navigate]);
+    if (!user || user.isAnonymous) return;
+    // Wait until we know the user's approval status.
+    if (!recordReady) return;
+    if (isSuperAdmin || userRecord?.status === 'approved') navigate('/', { replace: true });
+    else navigate('/pending', { replace: true });
+  }, [user, recordReady, userRecord, isSuperAdmin, navigate]);
 
   const handleSignIn = async () => {
     setError(null);

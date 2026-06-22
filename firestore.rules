@@ -9,28 +9,53 @@ service cloud.firestore {
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'admin@moshem.altostrat.com';
+    }
+    function isApproved(uid) {
+      return isOwner(uid) && (
+        isSuperAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(uid)) &&
+         get(/databases/$(database)/documents/users/$(uid)).data.status == 'approved')
+      );
+    }
 
-    // Interviewer profiles — owner only.
+    // User records for the approval workflow.
+    //  - any signed-in user can read/create their own pending record
+    //  - super-admin can list / read / update / delete any user
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isOwner(uid)
+                    && request.resource.data.uid == uid
+                    && (
+                      request.resource.data.status == 'pending'
+                      || (isSuperAdmin() && request.resource.data.status == 'approved')
+                    );
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Interviewer profile (kept for compatibility — owner only).
     match /accounts/{uid} {
       allow read, write: if isOwner(uid);
     }
 
-    // Interview templates — full data (JD, weights). Owner only.
+    // Interview templates — full data (JD, weights). Owner must be APPROVED to write.
     match /templates/{templateId} {
-      allow read: if isOwner(resource.data.ownerUid);
-      allow create: if isOwner(request.resource.data.ownerUid);
-      allow update, delete: if isOwner(resource.data.ownerUid);
+      allow read: if isOwner(resource.data.ownerUid) || isSuperAdmin();
+      allow create: if isApproved(request.resource.data.ownerUid);
+      allow update, delete: if isApproved(resource.data.ownerUid);
     }
 
     // Published, shareable interviews. The doc id is the candidate token.
     // Anyone holding the link may GET (not LIST) the single doc while active.
-    // Only the owner may create/modify.
+    // Only the (approved) owner may create/modify.
     match /interviews/{token} {
       allow get: if resource.data.status == 'active'
                  && (resource.data.expiresAt == null || request.time < resource.data.expiresAt);
       allow list: if false;
-      allow create: if isOwner(request.resource.data.ownerUid);
-      allow update, delete: if isOwner(resource.data.ownerUid);
+      allow create: if isApproved(request.resource.data.ownerUid);
+      allow update, delete: if isApproved(resource.data.ownerUid) || isSuperAdmin();
     }
 
     // Candidate sessions.

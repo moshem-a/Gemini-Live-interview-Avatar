@@ -33,7 +33,7 @@ const StatCard: React.FC<{ label: string; value: React.ReactNode; icon: string }
 );
 
 export const Dashboard: React.FC = () => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<InterviewTemplate[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -75,6 +75,11 @@ export const Dashboard: React.FC = () => {
       <AppHeader
         left={<><Logo /><span className="font-display font-bold tracking-tight">Interview Studio</span></>}
         right={<>
+          {isSuperAdmin && (
+            <Link to="/admin" className="text-sm font-semibold rounded-full px-3 py-1.5 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/15 transition-colors">
+              ⚙️ Admin
+            </Link>
+          )}
           <span className="hidden sm:block text-sm text-slate-500 dark:text-slate-400 max-w-[180px] truncate">{user?.email}</span>
           <Button variant="ghost" size="sm" onClick={() => signOut()}>Sign out</Button>
         </>}
