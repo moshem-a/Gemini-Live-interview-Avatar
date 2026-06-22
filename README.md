@@ -32,79 +32,100 @@ Create role-specific interview templates, share a link, and get a scored evaluat
 
 ## 🧭 How it works (at a glance)
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                            INTERVIEWER (Google sign-in)                     │
-│                                                                             │
-│  Pick a starter   ───►  Tweak in editor      ───►  Publish ──►  Share link  │
-│  template               (role, JD→skills,           interviews/{token}      │
-│                         avatar, voice, mode)                                │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                                          │
-                                                          ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       CANDIDATE  (link only · anonymous auth)               │
-│                                                                             │
-│  Open link  ──►  Pick language  ──►  Live interview with avatar  ──► Done   │
-│                  (assets prewarmed)    composite recording uploads          │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                                          │
-                                                          ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                      EVALUATION  (server-side, Gemini)                      │
-│                                                                             │
-│  Transcript + JD + skills  ──►  Structured JSON eval  ──►  Stored in        │
-│                                  (scores, evidence,         sessions/{id}   │
-│                                   highlights, pass/fail)                    │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                                          │
-                                                          ▼
-                           Interviewer reviews results,
-                            seeks recording, decides
-                                  next round.
+```mermaid
+flowchart TD
+    classDef intv  fill:#EEF2FF,stroke:#6366F1,stroke-width:2px,color:#312E81
+    classDef cand  fill:#ECFEFF,stroke:#06B6D4,stroke-width:2px,color:#155E75
+    classDef eval  fill:#FAF5FF,stroke:#A855F7,stroke-width:2px,color:#581C87
+    classDef store fill:#F1F5F9,stroke:#475569,stroke-width:1.5px,color:#0F172A,stroke-dasharray:4 3
+
+    subgraph Interviewer["👤 Interviewer · Google sign-in"]
+        direction LR
+        I1["📚<br/>Pick starter<br/>template"] --> I2["✏️<br/>Tweak<br/>(role · JD→skills ·<br/>avatar · voice · mode)"]
+        I2 --> I3["🚀<br/>Publish"]
+    end
+
+    subgraph Candidate["🎙️ Candidate · link only · anonymous auth"]
+        direction LR
+        C1["🔗<br/>Open link"] --> C2["🌍<br/>Pick language<br/><i>(assets prewarm)</i>"]
+        C2 --> C3["🎥<br/>Live interview<br/>+ composite recording"]
+        C3 --> C4["✅<br/>Thank-you"]
+    end
+
+    subgraph Evaluation["🧠 Evaluation · server-side · Gemini"]
+        direction LR
+        E1["Transcript +<br/>JD + skills"] --> E2["Structured<br/>JSON eval"]
+    end
+
+    I3 -- "🔐 token<br/>shareable URL" --> C1
+    C3 -. "transcript + recording" .-> E1
+    E2 --> R["📊<br/><b>Results view</b><br/>scores · evidence ·<br/>recording · next round"]:::eval
+    R -. "interviewer<br/>decides" .-> I1
+
+    class Interviewer,I1,I2,I3 intv
+    class Candidate,C1,C2,C3,C4 cand
+    class Evaluation,E1,E2 eval
 ```
 
 ---
 
 ## 🏗️ System architecture
 
-```
-                       ┌──────────────────────────────────────┐
-                       │       Browser  (React + Vite)        │
-                       │                                      │
-                       │  ┌─Interviewer ───────────────────┐  │
-                       │  │  Dashboard · Editor · Results  │  │
-                       │  └────────────────────────────────┘  │
-                       │  ┌─Candidate ─────────────────────┐  │
-                       │  │  Landing · Interview · Done    │  │
-                       │  └────────────────────────────────┘  │
-                       │                                      │
-                       │   Live audio/video, composite        │
-                       │   recording, transcript w/ offsets   │
-                       └────────────┬──────────────┬──────────┘
-        Firebase Web SDK            │              │   Vertex shim (fetch+WS)
-   (Auth · Firestore · Storage)     │              │
-                                    │              │
-                       ┌────────────▼──┐    ┌──────▼────────────────────────┐
-                       │   Firebase    │    │   Node / Express backend      │
-                       │   (managed)   │    │                               │
-                       │               │    │  /ws-proxy   ◀── Live WS ──▶  │
-                       │  • Auth       │    │  /api-proxy  ◀── REST  ────▶  │
-                       │  • Firestore  │    │  /api/* (auth-gated)          │
-                       │  • Storage    │    │                               │
-                       └───────────────┘    │  + serves built frontend      │
-                                 ▲          └───────────────┬───────────────┘
-                                 │  Admin SDK (ADC)         │ ADC (gcloud / SA)
-                                 │                          ▼
-                                 │              ┌──────────────────────────┐
-                                 └──────────────│       Vertex AI          │
-                                                │                          │
-                                                │  • Gemini 3.1 Live       │
-                                                │    Avatar (WebSocket)    │
-                                                │  • Imagen 3 (avatars)    │
-                                                │  • Gemini text           │
-                                                │    (JD parse + eval)     │
-                                                └──────────────────────────┘
+```mermaid
+flowchart LR
+    classDef ui     fill:#EEF2FF,stroke:#6366F1,stroke-width:2px,color:#1E1B4B
+    classDef back   fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#064E3B
+    classDef fb     fill:#FFF7ED,stroke:#F97316,stroke-width:2px,color:#7C2D12
+    classDef vx     fill:#FAF5FF,stroke:#A855F7,stroke-width:2px,color:#581C87
+    classDef store  fill:#F1F5F9,stroke:#475569,stroke-width:1.5px,color:#0F172A
+    classDef note   fill:#FEF3C7,stroke:#F59E0B,stroke-width:1px,color:#78350F
+
+    subgraph Browser["🖥️ Browser · React + Vite"]
+        direction TB
+        subgraph IUI["👤 Interviewer UI"]
+            U1[Dashboard]
+            U2[Editor]
+            U3[Results]
+        end
+        subgraph CUI["🎙️ Candidate UI"]
+            U4[Landing]
+            U5[Interview Room]
+            U6[Thank-you]
+        end
+        SHIM["🪄 Vertex AI shim<br/>intercepts fetch + WebSocket"]:::note
+    end
+
+    subgraph Backend["🟢 Node / Express on Cloud Run"]
+        direction TB
+        B1["/ws-proxy<br/><i>Live API WebSocket</i>"]
+        B2["/api-proxy<br/><i>Vertex REST</i>"]
+        B3["/api/*<br/><i>auth-gated</i><br/>parse-jd · finalize ·<br/>signed-url · gen-avatar"]
+        B4["Static frontend<br/>+ SPA fallback"]
+    end
+
+    subgraph Firebase["🟠 Firebase (managed)"]
+        direction TB
+        F1["🔐 Auth<br/>Google + Anonymous"]
+        F2["📚 Firestore<br/>templates · interviews ·<br/>sessions"]
+        F3["🗄️ Cloud Storage<br/>recordings · assets"]
+    end
+
+    subgraph Vertex["🟣 Vertex AI"]
+        direction TB
+        V1["💬 Gemini 3.1<br/>Live Avatar<br/><i>WebSocket</i>"]
+        V2["🎨 Imagen 3<br/>avatar portraits"]
+        V3["📝 Gemini 2.5<br/>JD parse · evaluation"]
+    end
+
+    Browser -- "Firebase Web SDK<br/>(direct · enforced by rules)" --> Firebase
+    SHIM -. "wss + REST<br/>(via same-origin proxy)" .-> Backend
+    Backend == "ADC OAuth<br/>service account" ==> Vertex
+    Backend -. "Admin SDK · ADC" .-> Firebase
+
+    class IUI,CUI,U1,U2,U3,U4,U5,U6 ui
+    class Backend,B1,B2,B3,B4 back
+    class Firebase,F1,F2,F3 fb
+    class Vertex,V1,V2,V3 vx
 ```
 
 ### Why a proxy?
@@ -114,28 +135,80 @@ calls coming from the browser, so credentials never leave the server. An
 in-browser shim (`vertex-ai-proxy-interceptor.js`) transparently redirects the
 `@google/genai` SDK calls through this proxy.
 
-### The recording pipeline (in-browser, single container)
+### 🎬 The recording pipeline (in-browser, single container)
+
+```mermaid
+flowchart LR
+    classDef src   fill:#EEF2FF,stroke:#6366F1,stroke-width:2px,color:#1E1B4B
+    classDef mix   fill:#FAF5FF,stroke:#A855F7,stroke-width:2px,color:#581C87
+    classDef out   fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#064E3B
+    classDef store fill:#F1F5F9,stroke:#475569,stroke-width:1.5px,color:#0F172A
+
+    AV["🎥 Avatar &lt;video&gt;<br/>(MediaSource Extensions)"]:::src
+    CAM["📷 Candidate webcam"]:::src
+    MIC["🎙️ Mic stream"]:::src
+
+    AV   --> CANVAS["🖼️ Canvas (rAF)<br/>composite each frame"]:::mix
+    CAM  --> CANVAS
+    CANVAS --> VIDTRACK["📺 canvas.captureStream()<br/><i>video track</i>"]:::mix
+
+    AV  -. "WebAudio tap<br/>(shared MediaElementSource)" .-> AUDIO["🎚️ 48 kHz mix<br/>MediaStreamDestination"]:::mix
+    MIC --> AUDIO
+
+    VIDTRACK --> REC["🎬 MediaRecorder<br/><i>VP8 + Opus</i>"]:::out
+    AUDIO    --> REC
+    REC --> BLOB["📦 WebM blob"]:::out
+    BLOB --> GCS["☁️ Cloud Storage<br/><i>resumable upload</i>"]:::store
 ```
-   Avatar <video> (MSE)             Candidate webcam
-            │                              │
-            └─────► HTMLCanvas (rAF) ◄─────┘   ← composited each frame
-                          │
-                          ▼
-                 canvas.captureStream()  ← video track
-                          │
-   Avatar AudioContext ───┼──► MediaStreamDest ──┐
-                          │                       ├──► 48 kHz mix ──► MediaRecorder
-   Mic stream     ────────┴──► MediaStreamDest ──┘                       │
-                                                                          ▼
-                                                                       WebM blob
-                                                            uploadResumable to
-                                                            Cloud Storage
-```
+
 > 💡 The avatar's audio is *inside* the streamed mp4 video, so the recorder
 > **taps the existing WebAudio graph** (you cannot create a second
 > `MediaElementAudioSourceNode` on the same element). Recording-clock offsets
 > are anchored to `performance.now()` at `recorder.start()`, so transcript
 > entries and evaluation highlights map straight back into the video timeline.
+
+### ⏱️ Live session lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as 🎙️ Candidate
+    participant FE as 🖥️ Browser
+    participant BE as 🟢 Backend (WS proxy)
+    participant V as 🟣 Gemini Live Avatar
+    participant FS as 📚 Firestore
+    participant GCS as ☁️ Cloud Storage
+
+    C->>FE: Click "Continue"
+    par Prewarm
+        FE->>FE: 🔐 anonymous sign-in
+        FE->>FE: 📦 resolve avatar + voice assets
+        FE->>FE: 🎙️ request mic / camera
+    end
+    C->>FE: Click "Start interview"
+    FE->>BE: WSS /ws-proxy
+    BE->>V: WSS BidiGenerateContent (ADC)
+    V-->>FE: setupComplete
+    FE->>V: 💬 hidden kickoff cue
+    V-->>FE: 🎥 mp4 chunks (avatar+voice)
+    FE-->>C: 🔊 avatar greets
+
+    loop Conversation
+        C-->>FE: 🎙️ speech
+        FE->>V: 📡 PCM frames
+        V-->>FE: 🎥 next avatar turn
+        FE-->>C: 🔊 response
+    end
+
+    C->>FE: End interview
+    FE->>FS: write transcript + events
+    FE->>GCS: ⬆️ resumable upload (.webm)
+    FE->>BE: POST /api/sessions/:id/finalize
+    BE->>V: 📝 Gemini eval (transcript+JD)
+    V-->>BE: JSON evaluation
+    BE->>FS: write evaluation (Admin SDK)
+    FE-->>C: ✅ Thank-you screen
+```
 
 ---
 
