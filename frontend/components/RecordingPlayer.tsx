@@ -15,20 +15,19 @@ function fmt(s: number): string {
 }
 
 /**
- * Recording player for WebMs produced by MediaRecorder.
+ * Recording player.
  *
- * The native <video controls> handles play/pause/volume/fullscreen well, BUT
- * MediaRecorder WebMs ship without an EBML Duration field, so the browser
- * reports `Infinity` and refuses to scrub. Earlier we tried to "fix" that
- * eagerly on metadata load by seeking to a huge value — that put the video
- * into a never-completing seek state and blocked playback.
+ * The browser's native <video controls> handles the scrub bar, play/pause,
+ * volume, and fullscreen. New recordings now ship with a proper EBML Duration
+ * (we write it in `recorder.ts` after MediaRecorder.stop()), so the native
+ * scrub bar shows the real length and the browser streams the file as it
+ * plays instead of downloading the whole thing first.
  *
- * This version is conservative:
- *  - playback works immediately via the native controls (we never block it),
- *  - relative skip buttons work even with Infinity duration,
- *  - we attempt the duration fix LAZILY, only when the user actually scrubs
- *    or clicks "Enable seeking", so a broken fix can never block playback,
- *  - a Download button is always available as a guaranteed escape hatch.
+ * On top of the native controls we add:
+ *   - Skip buttons (-30s / -10s / +10s / +30s / +1m / Middle)
+ *   - Playback speed (1x / 1.25x / 1.5x / 2x)
+ *   - Download — always works as an escape hatch
+ *   - Keyboard shortcuts (Space, arrows, Shift+J/L, F, M)
  */
 export const RecordingPlayer = forwardRef<HTMLVideoElement, Props>(
   ({ src, className, downloadName = 'interview-recording.webm' }, ref) => {
@@ -36,97 +35,39 @@ export const RecordingPlayer = forwardRef<HTMLVideoElement, Props>(
     useImperativeHandle(ref, () => videoRef.current as HTMLVideoElement, []);
 
     const [duration, setDuration] = useState<number>(0);
-    const [current, setCurrent] = useState<number>(0);
     const [rate, setRate] = useState<number>(1);
-    const [needsDurationFix, setNeedsDurationFix] = useState<boolean>(false);
-    const [fixingDuration, setFixingDuration] = useState<boolean>(false);
-    const fixAppliedRef = useRef<boolean>(false);
+    const [loading, setLoading] = useState<boolean>(true);
 
-    // Reset state when src changes and wire up basic listeners.
     useEffect(() => {
       const v = videoRef.current;
       if (!v) return;
+      setLoading(true);
       setDuration(0);
-      setCurrent(0);
-      setNeedsDurationFix(false);
-      setFixingDuration(false);
-      fixAppliedRef.current = false;
 
       const onMeta = () => {
-        if (Number.isFinite(v.duration) && v.duration > 0) {
-          setDuration(v.duration);
-        } else {
-          // We'll only attempt the fix when the user actually scrubs.
-          setNeedsDurationFix(true);
-        }
+        if (Number.isFinite(v.duration) && v.duration > 0) setDuration(v.duration);
       };
-      const onDurationChange = () => {
-        if (Number.isFinite(v.duration) && v.duration > 0) {
-          setDuration(v.duration);
-          setNeedsDurationFix(false);
-        }
-      };
-      const onTime = () => setCurrent(v.currentTime);
+      const onDurationChange = onMeta;
+      const onCanPlay = () => setLoading(false);
+      const onWaiting = () => setLoading(true);
+      const onPlaying = () => setLoading(false);
       const onRate = () => setRate(v.playbackRate);
 
       v.addEventListener('loadedmetadata', onMeta);
       v.addEventListener('durationchange', onDurationChange);
-      v.addEventListener('timeupdate', onTime);
+      v.addEventListener('canplay', onCanPlay);
+      v.addEventListener('playing', onPlaying);
+      v.addEventListener('waiting', onWaiting);
       v.addEventListener('ratechange', onRate);
       return () => {
         v.removeEventListener('loadedmetadata', onMeta);
         v.removeEventListener('durationchange', onDurationChange);
-        v.removeEventListener('timeupdate', onTime);
+        v.removeEventListener('canplay', onCanPlay);
+        v.removeEventListener('playing', onPlaying);
+        v.removeEventListener('waiting', onWaiting);
         v.removeEventListener('ratechange', onRate);
       };
     }, [src]);
-
-    /**
-     * Lazy WebM-duration fix. Triggered only when the user wants to seek and
-     * the duration is still Infinity. Worst-case it does nothing (and the
-     * Download button is right there).
-     */
-    const applyDurationFix = useCallback(() => {
-      const v = videoRef.current;
-      if (!v || fixAppliedRef.current) return;
-      if (Number.isFinite(v.duration) && v.duration > 0) return;
-      fixAppliedRef.current = true;
-      setFixingDuration(true);
-      const wasPaused = v.paused;
-      try { v.pause(); } catch { /* ignore */ }
-      const cleanup = () => {
-        setFixingDuration(false);
-        v.removeEventListener('timeupdate', onTu);
-        v.removeEventListener('durationchange', onDc);
-        v.removeEventListener('error', onErr);
-        clearTimeout(timer);
-      };
-      const onTu = () => {
-        if (Number.isFinite(v.duration) && v.duration > 0) {
-          try { v.currentTime = 0; } catch { /* ignore */ }
-          if (!wasPaused) v.play().catch(() => {});
-          cleanup();
-        }
-      };
-      const onDc = onTu;
-      const onErr = cleanup;
-      const timer = setTimeout(cleanup, 8000); // give up after 8s
-      v.addEventListener('timeupdate', onTu);
-      v.addEventListener('durationchange', onDc);
-      v.addEventListener('error', onErr);
-      // Use Number.MAX_SAFE_INTEGER — well-supported and safe.
-      try { v.currentTime = Number.MAX_SAFE_INTEGER; } catch { cleanup(); }
-    }, []);
-
-    const seekTo = useCallback((sec: number) => {
-      const v = videoRef.current;
-      if (!v) return;
-      if (!Number.isFinite(v.duration) || v.duration <= 0) {
-        applyDurationFix();
-        return;
-      }
-      v.currentTime = Math.max(0, Math.min(v.duration, sec));
-    }, [applyDurationFix]);
 
     const skip = useCallback((delta: number) => {
       const v = videoRef.current;
@@ -144,7 +85,7 @@ export const RecordingPlayer = forwardRef<HTMLVideoElement, Props>(
       if (v) v.playbackRate = r;
     };
 
-    // Keyboard shortcuts.
+    // Keyboard shortcuts (ignore when typing).
     useEffect(() => {
       const onKey = (e: KeyboardEvent) => {
         const t = e.target as HTMLElement | null;
@@ -164,34 +105,29 @@ export const RecordingPlayer = forwardRef<HTMLVideoElement, Props>(
 
     return (
       <div className={className}>
-        <video
-          ref={videoRef}
-          src={src}
-          controls
-          preload="metadata"
-          playsInline
-          className="w-full rounded-xl bg-black aspect-[9/16] object-contain"
-        />
-
-        {/* Always-visible timeline + time readout. */}
-        <div className="mt-3 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          <span className="w-10 text-right">{fmt(current)}</span>
-          <input
-            type="range"
-            min={0}
-            max={duration > 0 ? duration : 1}
-            step={0.1}
-            value={Math.min(current, duration || current)}
-            onChange={(e) => seekTo(parseFloat(e.target.value))}
-            onMouseDown={() => { if (needsDurationFix) applyDurationFix(); }}
-            disabled={fixingDuration}
-            className="flex-1 accent-brand-500 cursor-pointer disabled:cursor-wait"
-            title={duration > 0 ? 'Drag to seek' : (fixingDuration ? 'Preparing seek bar…' : 'Click to enable seeking')}
+        <div className="relative">
+          <video
+            ref={videoRef}
+            src={src}
+            controls
+            preload="auto"
+            playsInline
+            className="w-full rounded-xl bg-black aspect-[9/16] object-contain"
           />
-          <span className="w-10">{duration > 0 ? fmt(duration) : (fixingDuration ? '…' : '—')}</span>
+          {loading && (
+            <div className="absolute inset-0 grid place-items-center bg-black/40 rounded-xl pointer-events-none">
+              <div className="flex items-center gap-2 text-white text-sm bg-black/60 backdrop-blur rounded-full px-4 py-2 ring-1 ring-white/10">
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                Loading recording…
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Skip buttons + playback speed + download. */}
+        {/* Skip buttons + speed (no duplicate scrub bar — native controls cover it). */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 flex-wrap">
             <SkipBtn label="-30s" onClick={() => skip(-30)} />
@@ -199,7 +135,14 @@ export const RecordingPlayer = forwardRef<HTMLVideoElement, Props>(
             <SkipBtn label="+10s" onClick={() => skip(10)} />
             <SkipBtn label="+30s" onClick={() => skip(30)} />
             <SkipBtn label="+1m" onClick={() => skip(60)} />
-            <SkipBtn label="Middle" onClick={() => duration > 0 && seekTo(duration / 2)} disabled={duration <= 0} />
+            <SkipBtn
+              label="Middle"
+              onClick={() => {
+                const v = videoRef.current;
+                if (v && duration > 0) v.currentTime = duration / 2;
+              }}
+              disabled={duration <= 0}
+            />
           </div>
           <div className="flex items-center gap-1">
             {[1, 1.25, 1.5, 2].map((r) => (

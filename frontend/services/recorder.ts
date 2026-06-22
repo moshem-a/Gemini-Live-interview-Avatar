@@ -8,6 +8,7 @@
  * events are measured from recorder.start(). See useLiveSession's getMediaGraph
  * for the audio taps this consumes (never recreate the avatar element source).
  */
+import fixWebmDuration from 'fix-webm-duration';
 import type { TimedEvent } from '../types/interview';
 
 export interface CompositeRecorderOptions {
@@ -77,10 +78,12 @@ export class CompositeRecorder {
   onChunk?: (chunk: Blob) => void;
 
   constructor(options: CompositeRecorderOptions) {
+    // Smaller default frame + lower fps -> smaller file -> faster playback start.
+    // 540x960 is plenty for a portrait recording reviewed on a typical screen.
     this.opts = {
-      width: options.width ?? 720,
-      height: options.height ?? 1280,
-      fps: options.fps ?? 24,
+      width: options.width ?? 540,
+      height: options.height ?? 960,
+      fps: options.fps ?? 20,
       ...options,
     };
     this.canvas = document.createElement('canvas');
@@ -171,8 +174,10 @@ export class CompositeRecorder {
     const combined = new MediaStream(tracks);
     this.recorder = new MediaRecorder(combined, {
       mimeType: this.mimeType,
-      videoBitsPerSecond: 2_500_000,
-      audioBitsPerSecond: 128_000,
+      // ~1 Mbps video / 96 kbps audio — about 60% smaller than before with
+      // little visible loss for a portrait avatar+PiP recording.
+      videoBitsPerSecond: 1_000_000,
+      audioBitsPerSecond: 96_000,
     });
     this.recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) {
@@ -193,7 +198,7 @@ export class CompositeRecorder {
     if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
 
     const recorder = this.recorder;
-    const blob = await new Promise<Blob>((resolve) => {
+    let blob = await new Promise<Blob>((resolve) => {
       if (!recorder || recorder.state === 'inactive') {
         resolve(new Blob(this.chunks, { type: this.mimeType }));
         return;
@@ -203,6 +208,16 @@ export class CompositeRecorder {
     });
 
     if (this.mixCtx) { try { await this.mixCtx.close(); } catch { /* ignore */ } this.mixCtx = null; }
+
+    // Write the EBML Duration element into the recorded WebM so browsers can
+    // show a real seek bar AND stream the file as it plays instead of having
+    // to download the whole thing first. Best-effort; failures fall through.
+    try {
+      const fixed = await fixWebmDuration(blob, this.durationMs, { logger: false });
+      if (fixed && fixed.size > 0) blob = fixed;
+    } catch (e) {
+      console.warn('[recorder] WebM duration fix failed:', e);
+    }
 
     return { blob, durationMs: this.durationMs, events: this.events, mimeType: this.mimeType };
   }
