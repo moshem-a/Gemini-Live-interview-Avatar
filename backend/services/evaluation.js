@@ -7,7 +7,7 @@
  */
 import { generateJson } from './vertexText.js';
 
-const MODEL = process.env.EVALUATION_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.EVALUATION_MODEL || 'gemini-3.5-flash';
 
 // ---- JD -> skills --------------------------------------------------------
 
@@ -51,6 +51,80 @@ export async function extractSkills({ jobDescription, role, roleType, interviewT
       weight: Math.round(((Number(s.weight) || 0) / total) * 100) / 100,
       description: s.description ? String(s.description) : undefined,
     })).filter((s) => s.name),
+  };
+}
+
+// ---- Auto-fill a full template from a job title --------------------------
+
+const TEMPLATE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    role: { type: 'STRING' },
+    roleType: { type: 'STRING' },
+    interviewType: { type: 'STRING', enum: ['behavioral', 'technical', 'mixed'] },
+    seniority: { type: 'STRING', enum: ['junior', 'mid', 'senior'] },
+    targetDurationMin: { type: 'NUMBER' },
+    jobDescription: { type: 'STRING' },
+    skills: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          weight: { type: 'NUMBER' },
+          description: { type: 'STRING' },
+        },
+        required: ['name', 'weight'],
+      },
+    },
+    extraInstructions: { type: 'STRING' },
+  },
+  required: ['role', 'roleType', 'interviewType', 'targetDurationMin', 'jobDescription', 'skills'],
+};
+
+/**
+ * Given just a job title, draft a complete interview template (role, type,
+ * seniority, target duration, a short JD, weighted skills, extra instructions).
+ */
+export async function generateTemplateFromTitle(title) {
+  const t = String(title || '').trim();
+  if (!t) throw new Error('title is required');
+  const system =
+    'You are an experienced hiring manager. From a single job title, draft a complete first-round ' +
+    'interview template: infer the role, role type/department, the most fitting interview type ' +
+    '(behavioral / technical / mixed), seniority (junior / mid / senior), a sensible target ' +
+    'duration (10-30 min), a concise 4-7 sentence job description, the 4-7 most important skills ' +
+    'to assess with weights summing to ~1, and optional extra instructions for the interviewer. ' +
+    'Return JSON only.';
+  const user = `Job title: "${t}"\n\nReturn the JSON.`;
+
+  const out = await generateJson({ model: MODEL, system, user, schema: TEMPLATE_SCHEMA, temperature: 0.4 });
+
+  const rawSkills = Array.isArray(out.skills) ? out.skills : [];
+  const total = rawSkills.reduce((a, s) => a + (Number(s.weight) || 0), 0) || 1;
+  const skills = rawSkills
+    .map((s, i) => ({
+      id: `sk_${Date.now()}_${i}`,
+      name: String(s.name || '').trim(),
+      weight: Math.round(((Number(s.weight) || 0) / total) * 100) / 100,
+      description: s.description ? String(s.description) : undefined,
+    }))
+    .filter((s) => s.name);
+
+  const interviewType = ['behavioral', 'technical', 'mixed'].includes(out.interviewType) ? out.interviewType : 'mixed';
+  const seniority = ['junior', 'mid', 'senior'].includes(out.seniority) ? out.seniority : 'mid';
+  const targetDurationMin = Math.max(5, Math.min(60, Math.round(Number(out.targetDurationMin) || 20)));
+
+  return {
+    title: t,
+    role: String(out.role || t).trim(),
+    roleType: String(out.roleType || '').trim(),
+    interviewType,
+    seniority: interviewType === 'behavioral' ? undefined : seniority,
+    targetDurationMin,
+    jobDescription: String(out.jobDescription || '').trim(),
+    skills,
+    extraInstructions: out.extraInstructions ? String(out.extraInstructions).trim() : '',
   };
 }
 

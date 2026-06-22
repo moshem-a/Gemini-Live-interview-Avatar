@@ -54,7 +54,7 @@ frontend **and** proxies the Gemini Live API (WebSocket) + the interview API.
 - Backend: Express proxy + interview API + static server (`backend/`)
 - Data: Firebase (Firestore + Cloud Storage + Auth)
 - Live avatar: Vertex AI `gemini-3.1-flash-live-preview-04-2026` (allowlisted)
-- Evaluation/JD parsing: Vertex AI text model (`EVALUATION_MODEL`, default `gemini-2.5-flash`)
+- Evaluation/JD parsing: Vertex AI text model (`EVALUATION_MODEL`, default `gemini-3.5-flash`)
 
 GCP project: `agentic-system-488914` · region for live API: `global` (→ us-central1 ws).
 
@@ -135,7 +135,7 @@ gcloud run deploy interview-studio \
   --timeout 3600 \
   --min-instances 1 \
   --memory 1Gi \
-  --set-env-vars GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=global,EVALUATION_MODEL=gemini-2.5-flash,FIREBASE_STORAGE_BUCKET=$PROJECT.appspot.com,PROXY_HEADER=<same-as-VITE_PROXY_HEADER>
+  --set-env-vars GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=global,EVALUATION_MODEL=gemini-3.5-flash,FIREBASE_STORAGE_BUCKET=$PROJECT.appspot.com,PROXY_HEADER=<same-as-VITE_PROXY_HEADER>
 ```
 
 **Important Cloud Run notes**

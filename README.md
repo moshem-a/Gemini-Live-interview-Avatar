@@ -19,6 +19,7 @@ Create role-specific interview templates, share a link, and get a scored evaluat
 
 - 🎥 **Talking AI avatar** — animated, lip-synced video powered by Gemini Live Avatar
 - 🎙️ **Voice-only mode** — same model, audio-only, lower latency
+- ✨ **One-click AI draft** — type a job title, get a full interview template generated for you
 - 🧠 **AI-generated avatars** — describe an interviewer and Imagen creates a portrait
 - 📚 **Starter template library** — frontend, backend, PM, designer, sales, support…
 - 📝 **JD → skills** — paste a job description, get weighted competencies automatically
@@ -114,7 +115,7 @@ flowchart LR
         direction TB
         V1["💬 Gemini 3.1<br/>Live Avatar<br/><i>WebSocket</i>"]
         V2["🎨 Imagen 3<br/>avatar portraits"]
-        V3["📝 Gemini 2.5<br/>JD parse · evaluation"]
+        V3["📝 Gemini 3.5 Flash<br/>JD parse · evaluation"]
     end
 
     Browser -- "Firebase Web SDK<br/>(direct · enforced by rules)" --> Firebase
@@ -218,7 +219,7 @@ sequenceDiagram
 |-------------|--------|
 | Frontend    | React 18 · Vite · TypeScript · Tailwind · `react-router` |
 | Live AI     | Gemini 3.1 Live Avatar (WebSocket, Vertex AI) |
-| Other AI    | Gemini 2.5 (JD parsing + evaluation) · Imagen 3 (avatars) |
+| Other AI    | Gemini 3.5 Flash (JD parsing + evaluation) · Imagen 3 (avatars) |
 | Backend     | Node + Express (proxy + interview API + static) |
 | Auth        | Firebase Auth — Google (interviewers) + Anonymous (candidates) |
 | Database    | Firestore |
@@ -302,7 +303,7 @@ gcloud run deploy interview-studio \
   --allow-unauthenticated \
   --timeout 3600 \
   --min-instances 1 \
-  --set-env-vars GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=global,EVALUATION_MODEL=gemini-2.5-flash,FIREBASE_STORAGE_BUCKET=$PROJECT.appspot.com,PROXY_HEADER=$PH
+  --set-env-vars GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=global,EVALUATION_MODEL=gemini-3.5-flash,FIREBASE_STORAGE_BUCKET=$PROJECT.appspot.com,PROXY_HEADER=$PH
 ```
 
 **Important Cloud Run notes**

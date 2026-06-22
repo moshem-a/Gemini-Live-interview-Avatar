@@ -349,7 +349,7 @@ flowchart LR
     subgraph Vertex["🟣 Vertex AI"]
         LIVE[💬 Gemini 3.1<br/>Live Avatar]:::vx
         IMG[🎨 Imagen 3]:::vx
-        TXT[📝 Gemini 2.5<br/>text]:::vx
+        TXT[📝 Gemini 3.5 Flash<br/>text]:::vx
     end
 
     Browser -- "Web SDK" --> Firebase
@@ -384,33 +384,43 @@ Over the course of the interview, assess the candidate on these competencies, we
 {extraInstructions}</div>
   </section>
 
-  <!-- 7: JD -> SKILLS -->
-  <section class="slide" data-title="JD → Skills">
+  <!-- 7: JD -> SKILLS + AUTO-FILL -->
+  <section class="slide" data-title="Title → Full template">
     <div class="eyebrow">The Brain · Part 2</div>
-    <h2 class="section">Paste a JD, get <span class="gradient">weighted skills</span> automatically</h2>
+    <h2 class="section">From a <span class="gradient">job title</span> to a ready interview — in seconds</h2>
     <div class="two-col" style="margin-top:18px;">
       <div>
-        <p class="lead">A separate Gemini call extracts the 4–8 competencies that actually matter and assigns relative weights — interviewers can edit them, but they almost never have to.</p>
+        <p class="lead">Two flows, same model (<b>Gemini 3.5 Flash</b>):</p>
         <div class="card" style="margin-top:16px;">
-          <div class="h">Why it matters</div>
-          <div class="b" style="margin-top:6px;">The same JD becomes both a probing script for the live model <em>and</em> a scoring rubric for the evaluator. Same source of truth, two roles.</div>
+          <div class="h">✨ Fill with AI — from just a title</div>
+          <div class="b" style="margin-top:6px;">Type <em>"Senior Backend Engineer"</em> and click <b>Fill with AI</b>. The model drafts the role, interview type, seniority, target length, a 4–7 sentence JD, weighted skills, and even extra instructions. You tweak, then publish.</div>
+        </div>
+        <div class="card" style="margin-top:12px;">
+          <div class="h">📝 Paste a JD — get weighted skills</div>
+          <div class="b" style="margin-top:6px;">Already have a job description? Paste it and the model extracts the 4–8 competencies that matter, with weights that sum to ~1. Editable but rarely needs editing.</div>
+        </div>
+        <div class="card" style="margin-top:12px;border-color:rgba(217,70,239,.35);background:linear-gradient(180deg,rgba(217,70,239,.10),rgba(139,92,246,.05));">
+          <div class="h">🎯 Why it matters</div>
+          <div class="b" style="margin-top:6px;">The JD becomes both a probing script for the live model <em>and</em> the scoring rubric for the evaluator. <b>One source of truth, two roles.</b></div>
         </div>
       </div>
-      <div class="prompt"><b>System:</b> You are an expert technical recruiter. From a job description, identify the 4–8 most important competencies an interviewer should assess. Assign each a weight (0–1) reflecting its relative importance; weights should sum to roughly 1. Prefer concrete, assessable skills over vague traits. Return JSON only.
+      <div class="prompt"><b>System:</b> You are an experienced hiring manager. From a single job title, draft a complete first-round interview template: infer the role, role type/department, the most fitting interview type (behavioral / technical / mixed), seniority, a sensible target duration, a concise 4-7 sentence job description, the 4-7 most important skills with weights summing to ~1, and optional extra instructions. Return JSON only.
 
 <b>User:</b>
-Role: <em>{role}</em>
-Role type: <em>{roleType}</em>
-Interview type: <em>{interviewType}</em> (<em>{seniority}</em>)
-
-Job description:
-<em>{jobDescription}</em>
+Job title: <em>"{title}"</em>
 
 <b>Response schema:</b>
 {
+  "role": <span class="v">string</span>,
+  "roleType": <span class="v">string</span>,
+  "interviewType": <span class="v">"behavioral" | "technical" | "mixed"</span>,
+  "seniority": <span class="v">"junior" | "mid" | "senior"</span>,
+  "targetDurationMin": <span class="v">number</span>,
+  "jobDescription": <span class="v">string</span>,
   "skills": [
     { "name": <span class="v">string</span>, "weight": <span class="v">number</span>, "description": <span class="v">string</span> }
-  ]
+  ],
+  "extraInstructions": <span class="v">string</span>
 }</div>
     </div>
   </section>
@@ -510,7 +520,7 @@ Return JSON only.
     <div class="stack" style="margin-top:24px;">
       <div class="pill"><div class="k">Frontend</div><div class="v">React 18 · Vite · TS · Tailwind</div></div>
       <div class="pill"><div class="k">Live AI</div><div class="v">Gemini 3.1 Live Avatar</div></div>
-      <div class="pill"><div class="k">Text AI</div><div class="v">Gemini 2.5 (JD + Eval)</div></div>
+      <div class="pill"><div class="k">Text AI</div><div class="v">Gemini 3.5 Flash (JD + Eval)</div></div>
       <div class="pill"><div class="k">Image AI</div><div class="v">Imagen 3 (avatars)</div></div>
       <div class="pill"><div class="k">Backend</div><div class="v">Node + Express</div></div>
       <div class="pill"><div class="k">Auth</div><div class="v">Firebase — Google + Anonymous</div></div>

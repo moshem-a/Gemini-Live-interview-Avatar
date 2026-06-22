@@ -8,7 +8,7 @@
  */
 import express from 'express';
 import { getDb, getBucket, verifyIdToken } from '../lib/firebaseAdmin.js';
-import { extractSkills, evaluateSession } from '../services/evaluation.js';
+import { extractSkills, evaluateSession, generateTemplateFromTitle } from '../services/evaluation.js';
 import { generateAvatarImage } from '../services/vertexImage.js';
 
 export const apiRouter = express.Router();
@@ -39,6 +39,25 @@ apiRouter.post('/templates/parse-jd', async (req, res) => {
   } catch (e) {
     console.error('[api] parse-jd error:', e);
     res.status(500).json({ error: e.message || 'Failed to parse job description.' });
+  }
+});
+
+// Auto-fill a complete interview template from a job title (interviewer only).
+apiRouter.post('/templates/generate-from-title', async (req, res) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  if (user.firebase?.sign_in_provider === 'anonymous') {
+    return res.status(403).json({ error: 'Interviewer account required.' });
+  }
+  try {
+    const { title } = req.body || {};
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ error: 'title is required.' });
+    }
+    res.json(await generateTemplateFromTitle(title));
+  } catch (e) {
+    console.error('[api] generate-from-title error:', e);
+    res.status(500).json({ error: e.message || 'Auto-fill failed.' });
   }
 });
 

@@ -43,6 +43,26 @@ export async function finalizeSession(
   return postJson<{ status: string }>(`/api/sessions/${sessionId}/finalize`, {}, idToken);
 }
 
+export interface GeneratedTemplate {
+  title: string;
+  role: string;
+  roleType: string;
+  interviewType: InterviewType;
+  seniority?: Seniority;
+  targetDurationMin: number;
+  jobDescription: string;
+  skills: Skill[];
+  extraInstructions: string;
+}
+
+/** Draft a complete interview template from a job title. */
+export async function generateTemplateFromTitle(
+  title: string,
+  idToken: string,
+): Promise<GeneratedTemplate> {
+  return postJson<GeneratedTemplate>('/api/templates/generate-from-title', { title }, idToken);
+}
+
 /** Generate an AI avatar portrait from a description. Returns base64 PNG. */
 export async function generateAvatar(
   description: string,

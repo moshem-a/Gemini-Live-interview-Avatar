@@ -7,7 +7,7 @@ import {
   createTemplate, updateTemplate, getTemplate, publishInterview, generateToken,
 } from '../services/db';
 import { uploadAsset, uploadGeneratedAvatar } from '../services/storageUpload';
-import { parseJobDescription, generateAvatar } from '../services/api';
+import { parseJobDescription, generateAvatar, generateTemplateFromTitle } from '../services/api';
 import { buildSystemInstruction, LANGUAGE_NAMES, languageName } from '../services/configMapper';
 import {
   BUILTIN_AVATARS, PREBUILT_VOICES,
@@ -84,6 +84,7 @@ export const TemplateEditor: React.FC = () => {
   const [msg, setMsg] = useState<string | null>(null);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [autofillBusy, setAutofillBusy] = useState(false);
 
   useEffect(() => {
     if (isNew || !user) return;
@@ -135,6 +136,36 @@ export const TemplateEditor: React.FC = () => {
       setMsg('Avatar uploaded.');
     } catch (e: any) {
       setMsg(e?.message || 'Avatar upload failed.');
+    }
+  };
+
+  const autofillFromTitle = async () => {
+    if (!user) return;
+    const title = t.title.trim();
+    if (!title) { setMsg('Type a job title first.'); return; }
+    setAutofillBusy(true); setMsg('Drafting interview with AI…');
+    try {
+      const idToken = await getIdToken();
+      if (!idToken) throw new Error('Not authenticated.');
+      const draft = await generateTemplateFromTitle(title, idToken);
+      // Merge: keep user-set title; overwrite empty-ish fields with the draft.
+      setT((prev) => ({
+        ...prev,
+        title: prev.title || draft.title,
+        role: draft.role,
+        roleType: draft.roleType || prev.roleType,
+        interviewType: draft.interviewType,
+        seniority: draft.seniority || prev.seniority,
+        targetDurationMin: draft.targetDurationMin || prev.targetDurationMin,
+        jobDescription: draft.jobDescription,
+        skills: draft.skills,
+        extraInstructions: draft.extraInstructions || prev.extraInstructions,
+      }));
+      setMsg('Draft ready — review & tweak ✨');
+    } catch (e: any) {
+      setMsg(e?.message || 'Auto-fill failed.');
+    } finally {
+      setAutofillBusy(false);
     }
   };
 
@@ -257,7 +288,31 @@ export const TemplateEditor: React.FC = () => {
 
         <Section title="Basics">
           <div className="space-y-3">
-            <div><label className={label}>Interview title</label><input className={input} value={t.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Senior Backend Engineer — Round 1" /></div>
+            <div>
+              <label className={label}>Interview title</label>
+              <div className="flex gap-2">
+                <input
+                  className={`${input} flex-1`}
+                  value={t.title}
+                  onChange={(e) => set('title', e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !autofillBusy) { e.preventDefault(); autofillFromTitle(); } }}
+                  placeholder="e.g. Senior Backend Engineer — Round 1"
+                />
+                <Button
+                  variant="primary"
+                  onClick={autofillFromTitle}
+                  disabled={autofillBusy || !t.title.trim()}
+                  title="Fill the rest with AI based on this title"
+                  className="shrink-0"
+                >
+                  {autofillBusy ? 'Drafting…' : '✨ Fill with AI'}
+                </Button>
+              </div>
+              <p className="text-xs text-slate-400 mt-1.5">
+                Type a job title and click <b>Fill with AI</b> — we'll draft the role, type, seniority,
+                description, and skills. You can edit anything afterwards.
+              </p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className={label}>Role</label><input className={input} value={t.role} onChange={(e) => set('role', e.target.value)} placeholder="Backend Engineer" /></div>
               <div><label className={label}>Role type / department</label><input className={input} value={t.roleType} onChange={(e) => set('roleType', e.target.value)} placeholder="Engineering" /></div>
