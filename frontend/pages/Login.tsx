@@ -27,9 +27,7 @@ export const Login: React.FC = () => {
       <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-violet-500/20 blur-3xl" />
 
       <Card className="relative w-full max-w-md p-8 sm:p-10 text-center animate-fade-up">
-        <div className="mx-auto mb-6 h-16 w-16 rounded-2xl overflow-hidden ring-1 ring-black/5 shadow-glow animate-float">
-          <img src="/defaults/avatar.jpg" alt="" className="w-full h-full object-cover" />
-        </div>
+        <Logo size={64} className="mx-auto mb-6 rounded-2xl shadow-glow animate-float" />
         <h1 className="font-display text-3xl font-extrabold tracking-tight">
           <GradientText>Interview Studio</GradientText>
         </h1>

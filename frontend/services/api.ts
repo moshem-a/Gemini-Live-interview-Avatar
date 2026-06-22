@@ -43,6 +43,14 @@ export async function finalizeSession(
   return postJson<{ status: string }>(`/api/sessions/${sessionId}/finalize`, {}, idToken);
 }
 
+/** Generate an AI avatar portrait from a description. Returns base64 PNG. */
+export async function generateAvatar(
+  description: string,
+  idToken: string,
+): Promise<{ imageBase64: string; mimeType: string }> {
+  return postJson<{ imageBase64: string; mimeType: string }>('/api/avatars/generate', { description }, idToken);
+}
+
 /** Owner-only: mint a time-limited signed URL to stream a recording. */
 export async function getRecordingUrl(
   sessionId: string,

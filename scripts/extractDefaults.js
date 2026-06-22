@@ -31,6 +31,41 @@ function parseConfig() {
   return JSON.parse(json);
 }
 
+/**
+ * Trim a PCM WAV buffer to at most `maxSeconds` (keeps fmt chunk, shortens data).
+ * Cuts the default replicated-voice sample down so it loads + uploads to the
+ * Live API much faster, while staying long enough for good voice cloning.
+ */
+function trimWav(buf, maxSeconds) {
+  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF') return buf;
+  let pos = 12, fmtPos = -1, dataPos = -1, dataSize = 0;
+  let sampleRate = 0, blockAlign = 2;
+  while (pos + 8 <= buf.length) {
+    const id = buf.toString('ascii', pos, pos + 4);
+    const size = buf.readUInt32LE(pos + 4);
+    if (id === 'fmt ') {
+      fmtPos = pos + 8;
+      sampleRate = buf.readUInt32LE(pos + 12);
+      blockAlign = buf.readUInt16LE(pos + 20) || 2;
+    } else if (id === 'data') {
+      dataPos = pos + 8; dataSize = size; break;
+    }
+    pos += 8 + size + (size % 2);
+  }
+  if (!sampleRate || dataPos < 0) return buf;
+  // Compute the TRUE byte rate from sampleRate*blockAlign (the stored byteRate
+  // field can be wrong). Trim the data to maxSeconds and fix the headers.
+  const trueByteRate = sampleRate * blockAlign;
+  let maxBytes = Math.min(dataSize, trueByteRate * maxSeconds);
+  maxBytes -= maxBytes % blockAlign;
+  if (maxBytes >= dataSize) return buf;
+  const out = Buffer.concat([buf.subarray(0, dataPos), buf.subarray(dataPos, dataPos + maxBytes)]);
+  out.writeUInt32LE(out.length - 8, 4);          // RIFF chunk size
+  if (fmtPos > 0) out.writeUInt32LE(trueByteRate, fmtPos + 8); // fix byteRate field
+  out.writeUInt32LE(maxBytes, dataPos - 4);      // data chunk size
+  return out;
+}
+
 function mimeToExt(mime) {
   if (!mime) return 'bin';
   if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg';
@@ -61,9 +96,12 @@ function main() {
   if (voice?.voiceSampleAudio) {
     const ext = mimeToExt(voice.mimeType);
     const file = `voice.${ext}`;
-    writeFileSync(resolve(outDir, file), Buffer.from(voice.voiceSampleAudio, 'base64'));
+    let buf = Buffer.from(voice.voiceSampleAudio, 'base64');
+    const before = buf.length;
+    if (ext === 'wav') buf = trimWav(buf, 20); // ~20s is ample for voice cloning
+    writeFileSync(resolve(outDir, file), buf);
     meta.voice = { file, mimeType: voice.mimeType || 'audio/wav' };
-    console.log(`Wrote ${file} (${voice.mimeType})`);
+    console.log(`Wrote ${file} (${voice.mimeType}) ${(before / 1048576).toFixed(1)}MB -> ${(buf.length / 1048576).toFixed(1)}MB`);
   } else {
     console.warn('No replicatedVoiceConfig.voiceSampleAudio found.');
   }

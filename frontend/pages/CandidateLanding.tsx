@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getPublishedInterview } from '../services/db';
 import { languageName } from '../services/configMapper';
+import { prewarmInterview, prewarmMedia } from '../services/prewarm';
+import { useAuth } from '../lib/auth';
 import { avatarPosterSrc } from '../components/AvatarDisplay';
 import { Button, Card, Badge, inputCls, labelCls, Spinner } from '../components/ui';
 import type { PublishedInterview } from '../types/interview';
@@ -9,6 +11,7 @@ import type { PublishedInterview } from '../types/interview';
 export const CandidateLanding: React.FC = () => {
   const { token = '' } = useParams();
   const navigate = useNavigate();
+  const { ensureAnonymous } = useAuth();
   const [interview, setInterview] = useState<PublishedInterview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +40,14 @@ export const CandidateLanding: React.FC = () => {
   if (error || !interview) return <Centered><span className="text-rose-500">{error}</span></Centered>;
 
   const poster = avatarPosterSrc(interview.avatar);
-  const start = () => navigate(`/i/${token}/room`, { state: { language } });
+  const start = () => {
+    // Kick off everything heavy NOW (the click is also the media-permission
+    // gesture) so the room is ready by the time it mounts.
+    prewarmInterview(token, language).catch(() => {});
+    prewarmMedia(interview.captureCandidateCamera);
+    ensureAnonymous().catch(() => {});
+    navigate(`/i/${token}/room`, { state: { language } });
+  };
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-5 py-10 overflow-hidden">

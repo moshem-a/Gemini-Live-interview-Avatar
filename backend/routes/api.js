@@ -9,6 +9,7 @@
 import express from 'express';
 import { getDb, getBucket, verifyIdToken } from '../lib/firebaseAdmin.js';
 import { extractSkills, evaluateSession } from '../services/evaluation.js';
+import { generateAvatarImage } from '../services/vertexImage.js';
 
 export const apiRouter = express.Router();
 
@@ -38,6 +39,23 @@ apiRouter.post('/templates/parse-jd', async (req, res) => {
   } catch (e) {
     console.error('[api] parse-jd error:', e);
     res.status(500).json({ error: e.message || 'Failed to parse job description.' });
+  }
+});
+
+// Generate an AI avatar portrait from a description (interviewer only).
+apiRouter.post('/avatars/generate', async (req, res) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  if (user.firebase?.sign_in_provider === 'anonymous') {
+    return res.status(403).json({ error: 'Interviewer account required.' });
+  }
+  try {
+    const { description } = req.body || {};
+    const out = await generateAvatarImage(description);
+    res.json(out); // { imageBase64, mimeType }
+  } catch (e) {
+    console.error('[api] avatar generate error:', e);
+    res.status(500).json({ error: e.message || 'Avatar generation failed.' });
   }
 });
 

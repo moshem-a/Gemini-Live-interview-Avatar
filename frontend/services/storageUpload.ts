@@ -25,6 +25,22 @@ export async function uploadAsset(
   return { url, mimeType: file.type || (kind === 'avatars' ? 'image/png' : 'audio/wav') };
 }
 
+/** Upload a generated avatar (base64) and return a tokenized download URL. */
+export async function uploadGeneratedAvatar(
+  uid: string,
+  imageBase64: string,
+  mimeType = 'image/png',
+): Promise<{ url: string; mimeType: string }> {
+  if (!storage) throw new Error('Storage not configured.');
+  const bytes = Uint8Array.from(atob(imageBase64), (c) => c.charCodeAt(0));
+  const blob = new Blob([bytes], { type: mimeType });
+  const ext = mimeType.includes('png') ? 'png' : 'jpg';
+  const path = `accounts/${uid}/avatars/gen_${Date.now()}.${ext}`;
+  const r = ref(storage, path);
+  await uploadBytes(r, blob, { contentType: mimeType });
+  return { url: await getDownloadURL(r), mimeType };
+}
+
 export function recordingPath(interviewToken: string, sessionId: string): string {
   return `recordings/${interviewToken}/${sessionId}.webm`;
 }

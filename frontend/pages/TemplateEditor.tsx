@@ -6,8 +6,8 @@ import { Button, Card, AppHeader, Logo, inputCls, labelCls } from '../components
 import {
   createTemplate, updateTemplate, getTemplate, publishInterview, generateToken,
 } from '../services/db';
-import { uploadAsset } from '../services/storageUpload';
-import { parseJobDescription } from '../services/api';
+import { uploadAsset, uploadGeneratedAvatar } from '../services/storageUpload';
+import { parseJobDescription, generateAvatar } from '../services/api';
 import { buildSystemInstruction, LANGUAGE_NAMES, languageName } from '../services/configMapper';
 import {
   BUILTIN_AVATARS, PREBUILT_VOICES,
@@ -82,6 +82,8 @@ export const TemplateEditor: React.FC = () => {
   const [parsing, setParsing] = useState(false);
   const [publishedToken, setPublishedToken] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
 
   useEffect(() => {
     if (isNew || !user) return;
@@ -127,9 +129,31 @@ export const TemplateEditor: React.FC = () => {
   const onAvatarUpload = async (file: File) => {
     if (!user) return;
     setMsg('Uploading avatar…');
-    const { url, mimeType } = await uploadAsset(user.uid, 'avatars', file);
-    set('avatar', { kind: 'custom', url, mimeType });
-    setMsg('Avatar uploaded.');
+    try {
+      const { url, mimeType } = await uploadAsset(user.uid, 'avatars', file);
+      set('avatar', { kind: 'custom', url, mimeType });
+      setMsg('Avatar uploaded.');
+    } catch (e: any) {
+      setMsg(e?.message || 'Avatar upload failed.');
+    }
+  };
+
+  const generateAvatarAi = async () => {
+    if (!user) return;
+    if (!aiPrompt.trim()) { setMsg('Describe the avatar you want first.'); return; }
+    setAiBusy(true); setMsg('Generating avatar with AI…');
+    try {
+      const idToken = await getIdToken();
+      if (!idToken) throw new Error('Not authenticated.');
+      const { imageBase64, mimeType } = await generateAvatar(aiPrompt, idToken);
+      const up = await uploadGeneratedAvatar(user.uid, imageBase64, mimeType);
+      set('avatar', { kind: 'custom', url: up.url, mimeType: up.mimeType });
+      setMsg('Avatar generated ✓');
+    } catch (e: any) {
+      setMsg(e?.message || 'Avatar generation failed.');
+    } finally {
+      setAiBusy(false);
+    }
   };
   const onVoiceUpload = async (file: File) => {
     if (!user) return;
@@ -354,9 +378,27 @@ export const TemplateEditor: React.FC = () => {
           {t.avatar.kind === 'custom' && (
             <div>
               <input type="file" accept="image/png,image/jpeg" onChange={(e) => e.target.files?.[0] && onAvatarUpload(e.target.files[0])} className="text-sm" />
-              <p className="text-xs text-gray-400 mt-1">PNG/JPEG, portrait 9:16, neutral expression, head & shoulders. {t.avatar.url ? '✓ uploaded' : ''}</p>
+              <p className="text-xs text-slate-400 mt-1">PNG/JPEG, portrait 9:16, neutral expression, head &amp; shoulders. {t.avatar.url ? '✓ uploaded' : ''}</p>
             </div>
           )}
+
+          {/* Generate an avatar with AI */}
+          <div className="mt-4 rounded-xl border border-dashed border-brand-300 dark:border-brand-500/30 bg-brand-50/40 dark:bg-brand-500/5 p-4">
+            <div className="text-sm font-semibold flex items-center gap-1.5">✨ Generate an avatar with AI</div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-2">Describe the interviewer and we'll create a portrait for you.</p>
+            <textarea
+              className={`${input} h-20`}
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="e.g. friendly professional woman in her 30s, business attire, warm smile, neutral background"
+            />
+            <div className="mt-2 flex items-center gap-3">
+              <Button size="sm" onClick={generateAvatarAi} disabled={aiBusy}>{aiBusy ? 'Generating…' : 'Generate avatar'}</Button>
+              {t.avatar.kind === 'custom' && t.avatar.url && (
+                <img src={t.avatar.url} alt="Generated avatar" className="h-20 w-20 rounded-xl object-cover ring-1 ring-black/5 shadow" />
+              )}
+            </div>
+          </div>
         </Section>
 
         <Section title="Voice">

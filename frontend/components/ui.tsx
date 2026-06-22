@@ -74,13 +74,26 @@ export const Spinner: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-/** App logo mark (gradient tile with the owner's avatar). */
-export const Logo: React.FC<{ className?: string }> = ({ className }) => (
-  <div className={cn('relative h-9 w-9 rounded-xl overflow-hidden ring-1 ring-black/5 shadow-md', className)}>
-    <div className="absolute inset-0 bg-gradient-to-br from-brand-500 to-violet-600" />
-    <img src="/defaults/avatar.jpg" alt="" className="absolute inset-0 w-full h-full object-cover mix-blend-luminosity opacity-90" />
-  </div>
-);
+/** App logo mark — a gradient tile with a chat-bubble + avatar + AI sparkle. */
+export const Logo: React.FC<{ className?: string; size?: number }> = ({ className, size = 36 }) => {
+  const id = React.useId().replace(/:/g, '');
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" className={cn('rounded-xl shadow-md ring-1 ring-black/5', className)} aria-label="Interview Studio" role="img">
+      <defs>
+        <linearGradient id={`lg-${id}`} x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#6366F1" />
+          <stop offset="0.55" stopColor="#7C3AED" />
+          <stop offset="1" stopColor="#D946EF" />
+        </linearGradient>
+      </defs>
+      <rect width="48" height="48" rx="12" fill={`url(#lg-${id})`} />
+      <path d="M13 13h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H23l-7 6v-6h-3a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4z" fill="#fff" fillOpacity="0.96" />
+      <circle cx="24" cy="21.5" r="3.4" fill="#7C3AED" />
+      <path d="M17.5 30c0-3.6 2.9-5.6 6.5-5.6s6.5 2 6.5 5.6z" fill="#7C3AED" />
+      <path d="M36 3.5L37.2 6.8L40.5 8L37.2 9.2L36 12.5L34.8 9.2L31.5 8L34.8 6.8Z" fill="#fff" />
+    </svg>
+  );
+};
 
 /** Sticky translucent app header for interviewer screens. */
 export const AppHeader: React.FC<{ left?: React.ReactNode; right?: React.ReactNode }> = ({ left, right }) => (

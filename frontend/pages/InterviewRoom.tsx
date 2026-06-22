@@ -8,11 +8,10 @@ import { useLiveSession } from '../hooks/useLiveSession';
 import { CompositeRecorder } from '../services/recorder';
 import { uploadRecording } from '../services/storageUpload';
 import { finalizeSession as finalizeSessionApi } from '../services/api';
-import { buildLiveConfig, resolveAssets, type LiveConfig } from '../services/configMapper';
+import { type LiveConfig } from '../services/configMapper';
+import { prewarmInterview } from '../services/prewarm';
 import { useAuth } from '../lib/auth';
-import {
-  getPublishedInterview, createSession, finalizeSessionDoc, newId,
-} from '../services/db';
+import { createSession, finalizeSessionDoc, newId } from '../services/db';
 import type {
   PublishedInterview, TimedEvent, TranscriptEntry, Session,
 } from '../types/interview';
@@ -71,24 +70,20 @@ export const InterviewRoom: React.FC = () => {
 
   const poster = useMemo(() => (interview ? avatarPosterSrc(interview.avatar) : '/defaults/avatar.jpg'), [interview]);
 
-  // Load interview + resolve assets + build config.
+  // Reuse the prewarm started on "Continue" (assets/config already loading).
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const user = await ensureAnonymous();
+        const [user, warm] = await Promise.all([
+          ensureAnonymous(),
+          prewarmInterview(token, chosenLanguage || ''),
+        ]);
         candidateUidRef.current = user.uid;
-        const pub = await getPublishedInterview(token);
-        if (!pub || pub.status !== 'active' || (pub.expiresAt && Date.now() > pub.expiresAt)) {
-          throw new Error('This interview link is no longer available.');
-        }
-        const language = chosenLanguage && pub.allowedLanguages.includes(chosenLanguage)
-          ? chosenLanguage : pub.defaultLanguage;
-        languageRef.current = language;
-        const assets = await resolveAssets(pub);
+        languageRef.current = warm.language;
         if (!active) return;
-        setInterview(pub);
-        setLiveConfig(buildLiveConfig(pub, language, assets));
+        setInterview(warm.interview);
+        setLiveConfig(warm.liveConfig);
         setPhase('ready');
       } catch (e: any) {
         if (active) { setFatal(e?.message || 'Failed to prepare the interview.'); setPhase('error'); }
