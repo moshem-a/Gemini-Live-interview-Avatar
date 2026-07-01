@@ -147,10 +147,16 @@ export interface TimedEvent {
 }
 
 export interface RecordingMeta {
-  storagePath: string;
+  /** Set once the final composed WebM exists at recordings/{token}/{sessionId}.webm.
+   *  Absent while the recording is still being uploaded in parts. */
+  storagePath?: string;
   durationMs: number;
   mimeType: string;
   events: TimedEvent[];
+  /** Chunked-upload fields (set as the interview runs). */
+  parts?: number;
+  partPathPrefix?: string;
+  format?: 'single' | 'chunked';
 }
 
 /** Evidence quote tied to a recording offset (clickable in ResultsView). */
@@ -187,7 +193,13 @@ export interface Evaluation {
   evaluatedAt: number;
 }
 
-export type SessionStatus = 'in_progress' | 'completed' | 'evaluating' | 'evaluated' | 'error';
+export type SessionStatus =
+  | 'in_progress'
+  | 'completed'
+  | 'awaiting_finalize'
+  | 'evaluating'
+  | 'evaluated'
+  | 'error';
 
 /** A candidate's interview run. */
 export interface Session {

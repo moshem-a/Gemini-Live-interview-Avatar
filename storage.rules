@@ -12,11 +12,24 @@ service firebase.storage {
       allow read, write: if isSignedIn() && request.auth.uid == uid;
     }
 
-    // Interview recordings. Candidates (anonymous auth) write once; nobody reads
-    // directly (the owner reads via a backend-minted signed URL).
+    // Interview recordings — final composed WebM (back-compat + destination of
+    // server-side compose). Candidates never write here directly under the new
+    // flow, but the rule stays open so old-format uploads keep working.
     match /recordings/{interviewId}/{sessionFile} {
       allow create: if isSignedIn()
                     && request.resource.size < 600 * 1024 * 1024
+                    && request.resource.contentType.matches('video/.*');
+      allow read, update, delete: if false;
+    }
+
+    // Chunked per-part uploads written during the interview. Candidates
+    // (anonymous auth) write each MediaRecorder timeslice as part-NNNN.webm;
+    // the server composes them into the final file above and cleans up.
+    // Strict filename regex prevents dumping arbitrary paths.
+    match /recordings/{interviewId}/{sessionId}/{partFile} {
+      allow create: if isSignedIn()
+                    && partFile.matches('part-[0-9]{4}\\.webm')
+                    && request.resource.size < 50 * 1024 * 1024
                     && request.resource.contentType.matches('video/.*');
       allow read, update, delete: if false;
     }

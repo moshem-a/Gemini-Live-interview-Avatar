@@ -95,13 +95,34 @@ export const ResultsView: React.FC = () => {
         <div className="space-y-6 animate-fade-up">
           {!ev ? (
             <Card className="p-8 text-center">
-              <p className="text-slate-600 dark:text-slate-300 mb-4">
-                {session.status === 'in_progress' ? 'This interview is still in progress.' : 'No evaluation yet for this session.'}
-              </p>
-              {session.status !== 'in_progress' && (
-                <Button onClick={runEvaluation} disabled={evaluating}>{evaluating ? <><Spinner className="h-4 w-4" /> Evaluating…</> : 'Run evaluation'}</Button>
-              )}
-              {msg && <p className="mt-3 text-sm text-slate-500">{msg}</p>}
+              {(() => {
+                const partsUploaded = session.recording?.parts || 0;
+                const isEvaluating = session.status === 'evaluating';
+                const isAwaiting = session.status === 'awaiting_finalize';
+                const canFinalize =
+                  isAwaiting ||
+                  session.status === 'completed' ||
+                  (session.status === 'in_progress' && partsUploaded > 0);
+                let msgLine: string;
+                if (isEvaluating) msgLine = 'Composing recording and evaluating… this can take a minute.';
+                else if (isAwaiting) msgLine = 'Interview submitted. Server is finalizing — click below if it doesn\'t appear shortly.';
+                else if (session.status === 'in_progress' && partsUploaded > 0) msgLine = `The candidate closed the interview before submitting. ${partsUploaded} recording chunks are safely stored — you can finalize now.`;
+                else if (session.status === 'in_progress') msgLine = 'This interview is still in progress.';
+                else msgLine = 'No evaluation yet for this session.';
+                return (
+                  <>
+                    <p className="text-slate-600 dark:text-slate-300 mb-4">{msgLine}</p>
+                    {canFinalize && (
+                      <Button onClick={runEvaluation} disabled={evaluating || isEvaluating}>
+                        {(evaluating || isEvaluating)
+                          ? <><Spinner className="h-4 w-4" /> Finalizing…</>
+                          : (partsUploaded > 0 ? 'Finalize now' : 'Run evaluation')}
+                      </Button>
+                    )}
+                    {msg && <p className="mt-3 text-sm text-slate-500">{msg}</p>}
+                  </>
+                );
+              })()}
             </Card>
           ) : (
             <>

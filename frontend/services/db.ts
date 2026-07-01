@@ -140,6 +140,31 @@ export async function appendTranscriptAndEvents(
   await updateDoc(doc(requireDb(), 'sessions', sessionId), { transcript });
 }
 
+/**
+ * Periodic progress writer during the interview: transcript so far, parts
+ * uploaded so far, current events. Uses dotted keys on `recording.*` so
+ * partial updates don't clobber other fields written by other callers.
+ */
+export async function updateSessionProgress(
+  sessionId: string,
+  patch: {
+    transcript?: TranscriptEntry[];
+    status?: Session['status'];
+    recording?: Partial<RecordingMeta>;
+  },
+): Promise<void> {
+  const update: Record<string, unknown> = {};
+  if (patch.transcript !== undefined) update.transcript = patch.transcript;
+  if (patch.status !== undefined) update.status = patch.status;
+  if (patch.recording) {
+    for (const [k, v] of Object.entries(patch.recording)) {
+      if (v !== undefined) update[`recording.${k}`] = v;
+    }
+  }
+  if (Object.keys(update).length === 0) return;
+  await updateDoc(doc(requireDb(), 'sessions', sessionId), update);
+}
+
 export async function finalizeSessionDoc(
   sessionId: string,
   recording: RecordingMeta,

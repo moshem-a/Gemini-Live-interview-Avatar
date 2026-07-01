@@ -7,9 +7,10 @@
  * All routes require a Firebase ID token; ownership is re-derived server-side.
  */
 import express from 'express';
-import { getDb, getBucket, verifyIdToken } from '../lib/firebaseAdmin.js';
+import { getAdmin, getDb, getBucket, verifyIdToken } from '../lib/firebaseAdmin.js';
 import { extractSkills, evaluateSession, generateTemplateFromTitle } from '../services/evaluation.js';
 import { generateAvatarImage } from '../services/vertexImage.js';
+import { composeSessionRecording } from '../services/composeRecording.js';
 
 export const apiRouter = express.Router();
 
@@ -78,45 +79,174 @@ apiRouter.post('/avatars/generate', async (req, res) => {
   }
 });
 
-// Finalize a session: evaluate the transcript and write results.
-// Callable by the owner (re-run) or by the candidate who owns the session.
+/**
+ * Central finalize runner. Called from both /finalize (candidate happy path,
+ * interviewer re-run) and /kickoff-finalize (sendBeacon fallback).
+ *
+ * Uses a Firestore transaction guard so concurrent triggers can't both run
+ * compose+evaluate. If we can't claim the session (someone else did already,
+ * or it's already evaluated), we return early with { alreadyRunning:true } or
+ * { alreadyDone:true }.
+ */
+export async function runFinalizeSession(sessionId, actorUid) {
+  const db = getDb();
+  const sessionRef = db.collection('sessions').doc(sessionId);
+
+  // Transactional guard: if someone else is already evaluating or done, exit.
+  const claim = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(sessionRef);
+    if (!snap.exists) throw Object.assign(new Error('Session not found.'), { httpStatus: 404 });
+    const session = snap.data();
+    if (session.evaluation && session.status === 'evaluated') {
+      return { proceed: false, alreadyDone: true, session };
+    }
+    if (session.status === 'evaluating') {
+      return { proceed: false, alreadyRunning: true, session };
+    }
+    const isOwner = session.ownerUid === actorUid;
+    const isCandidate = session.candidateUid === actorUid;
+    if (!isOwner && !isCandidate) {
+      throw Object.assign(new Error('Forbidden.'), { httpStatus: 403 });
+    }
+    tx.update(sessionRef, { status: 'evaluating' });
+    return { proceed: true, session };
+  });
+
+  if (!claim.proceed) {
+    return { status: claim.alreadyDone ? 'evaluated' : 'evaluating', ...claim };
+  }
+
+  let session = { ...claim.session };
+  try {
+    // Compose phase — only when the recording arrived in chunks.
+    const rec = session.recording || null;
+    if (rec && (rec.format === 'chunked' || (rec.parts && rec.parts > 0)) && !rec.storagePath) {
+      try {
+        const result = await composeSessionRecording({
+          interviewToken: session.token,
+          sessionId,
+          durationMs: rec.durationMs || 0,
+        });
+        await sessionRef.update({
+          'recording.storagePath': result.storagePath,
+          'recording.format': 'single',
+          'recording.size': result.size,
+        });
+        session.recording = { ...rec, storagePath: result.storagePath, format: 'single', size: result.size };
+        console.log(`[finalize] composed ${result.partsUsed} parts → ${result.storagePath} (${result.size} B, duration-fixed=${result.durationFixed})`);
+      } catch (composeErr) {
+        console.warn('[finalize] compose failed, continuing to evaluation without recording link:', composeErr?.message || composeErr);
+      }
+    }
+
+    // Load template (needed for evaluation).
+    const tplSnap = await db.collection('templates').doc(session.templateId).get();
+    if (!tplSnap.exists) throw Object.assign(new Error('Template not found.'), { httpStatus: 404 });
+    const template = { id: tplSnap.id, ...tplSnap.data() };
+
+    const evaluation = await evaluateSession(template, session);
+    // If the transcript was very short, flag the report.
+    if (!Array.isArray(session.transcript) || session.transcript.length < 2) {
+      evaluation.flags = [...(evaluation.flags || []), 'Interview ended early — evaluation may be unreliable.'];
+    }
+    await sessionRef.update({ evaluation, status: 'evaluated' });
+    return { status: 'evaluated' };
+  } catch (err) {
+    try { await sessionRef.update({ status: 'error' }); } catch { /* ignore */ }
+    throw err;
+  }
+}
+
+// Finalize a session: compose (if needed) + evaluate. Callable by owner or candidate.
 apiRouter.post('/sessions/:id/finalize', async (req, res) => {
   const user = await requireUser(req, res);
   if (!user) return;
   const sessionId = req.params.id;
   try {
-    const db = getDb();
-    const sessionRef = db.collection('sessions').doc(sessionId);
-    const snap = await sessionRef.get();
-    if (!snap.exists) return res.status(404).json({ error: 'Session not found.' });
-    const session = snap.data();
-
-    const isOwner = session.ownerUid === user.uid;
-    const isCandidate = session.candidateUid === user.uid;
-    if (!isOwner && !isCandidate) return res.status(403).json({ error: 'Forbidden.' });
-
-    if (session.status === 'evaluated' && !isOwner) {
-      return res.json({ status: 'evaluated' });
-    }
-    if (session.status === 'in_progress') {
-      return res.status(409).json({ error: 'Interview still in progress.' });
-    }
-
-    const tplSnap = await db.collection('templates').doc(session.templateId).get();
-    if (!tplSnap.exists) return res.status(404).json({ error: 'Template not found.' });
-    const template = { id: tplSnap.id, ...tplSnap.data() };
-
-    await sessionRef.update({ status: 'evaluating' });
-    const evaluation = await evaluateSession(template, session);
-    await sessionRef.update({ evaluation, status: 'evaluated' });
-
-    res.json({ status: 'evaluated' });
+    const result = await runFinalizeSession(sessionId, user.uid);
+    res.json(result);
   } catch (e) {
     console.error('[api] finalize error:', e);
-    try { await getDb().collection('sessions').doc(sessionId).update({ status: 'error' }); } catch { /* ignore */ }
-    res.status(500).json({ error: e.message || 'Evaluation failed.' });
+    res.status(e.httpStatus || 500).json({ error: e.message || 'Evaluation failed.' });
   }
 });
+
+/**
+ * sendBeacon target — fires from the browser on `pagehide` when the candidate
+ * closes the tab. Body: text/plain containing JSON:
+ *   { idToken, candidateUid, parts?, transcript? }
+ *
+ * sendBeacon cannot set custom Authorization headers, so we ship the ID token
+ * inside the body and verify server-side.
+ *
+ * Returns 202 Accepted immediately; the actual compose+evaluate runs via
+ * setImmediate() in the background (Cloud Run must have "CPU always allocated"
+ * for the background work to reliably complete after the response is sent).
+ */
+async function readTextBody(req) {
+  return new Promise((resolve, reject) => {
+    if (req.body && typeof req.body === 'string') return resolve(req.body);
+    let chunks = '';
+    req.setEncoding('utf8');
+    req.on('data', (c) => { chunks += c; if (chunks.length > 100_000) req.destroy(); });
+    req.on('end', () => resolve(chunks));
+    req.on('error', reject);
+  });
+}
+
+apiRouter.post(
+  '/sessions/:id/kickoff-finalize',
+  express.text({ type: '*/*', limit: '100kb' }),
+  async (req, res) => {
+    const sessionId = req.params.id;
+    try {
+      const raw = typeof req.body === 'string' ? req.body : await readTextBody(req);
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { /* keep {} */ }
+      const { idToken, candidateUid, parts, transcript } = body;
+      if (!idToken) return res.status(400).json({ error: 'idToken required' });
+
+      let decoded;
+      try { decoded = await getAdmin().auth().verifyIdToken(idToken); }
+      catch (e) { return res.status(401).json({ error: 'Invalid token' }); }
+      if (candidateUid && decoded.uid !== candidateUid) {
+        return res.status(403).json({ error: 'Token/candidate mismatch' });
+      }
+
+      const db = getDb();
+      const sessionRef = db.collection('sessions').doc(sessionId);
+      const snap = await sessionRef.get();
+      if (!snap.exists) return res.status(404).json({ error: 'Session not found' });
+      const session = snap.data();
+      if (session.candidateUid !== decoded.uid) return res.status(403).json({ error: 'Forbidden' });
+
+      if (session.status === 'evaluated' || session.status === 'evaluating') {
+        return res.status(204).end();
+      }
+
+      // Optimistically merge last-known state (Admin SDK bypasses client rules).
+      const update = { status: 'awaiting_finalize' };
+      if (Array.isArray(transcript) && transcript.length) update.transcript = transcript;
+      if (typeof parts === 'number' && parts >= 0) {
+        update['recording.parts'] = parts;
+        update['recording.partPathPrefix'] = `recordings/${session.token}/${sessionId}/`;
+        update['recording.format'] = 'chunked';
+      }
+      await sessionRef.update(update);
+
+      // Kick the compose+evaluate work off in the background.
+      res.status(202).end();
+      setImmediate(() => {
+        runFinalizeSession(sessionId, decoded.uid).catch((err) => {
+          console.error('[kickoff-finalize] background run failed:', err?.message || err);
+        });
+      });
+    } catch (e) {
+      console.error('[api] kickoff-finalize error:', e);
+      if (!res.headersSent) res.status(500).json({ error: e.message || 'kickoff-finalize failed' });
+    }
+  },
+);
 
 // Mint a short-lived signed URL to stream a recording (owner only).
 apiRouter.post('/recordings/:id/url', async (req, res) => {

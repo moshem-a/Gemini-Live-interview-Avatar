@@ -143,6 +143,10 @@ gcloud run deploy interview-studio \
 - `--timeout 3600`: Cloud Run caps a WebSocket connection at the request timeout
   (max 60 min). Interviews must finish within an hour.
 - `--min-instances 1`: avoids cold-start dropping the WS handshake.
+- `--no-cpu-throttling` (CPU always allocated): required so the background
+  compose+evaluate work kicked off by the `pagehide` → `/kickoff-finalize`
+  beacon can finish after the 202 response returns. Without it, the container
+  may be paused mid-work when a candidate closes the tab.
 - `PROXY_HEADER` (env) **must equal** the `VITE_PROXY_HEADER` baked into the image.
 - After deploy, add the Cloud Run URL to Firebase Auth *Authorized domains*.
 

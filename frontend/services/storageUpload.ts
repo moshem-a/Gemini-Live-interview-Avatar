@@ -45,6 +45,63 @@ export function recordingPath(interviewToken: string, sessionId: string): string
   return `recordings/${interviewToken}/${sessionId}.webm`;
 }
 
+/** Directory under which per-timeslice part-NNNN.webm objects live. */
+export function partPathPrefix(interviewToken: string, sessionId: string): string {
+  return `recordings/${interviewToken}/${sessionId}/`;
+}
+
+export function partFileName(index: number): string {
+  return `part-${String(index).padStart(4, '0')}.webm`;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Upload a single per-timeslice WebM chunk during the interview.
+ *
+ * Part-0 gets 3 retries with exponential backoff — it carries the WebM EBML
+ * header and Tracks element; without it, the composed final file is
+ * unplayable. Other parts get one retry. All uploads to the same index
+ * overwrite the same object, so retries are safely idempotent.
+ */
+export async function uploadRecordingPart(
+  interviewToken: string,
+  sessionId: string,
+  index: number,
+  blob: Blob,
+): Promise<{ path: string; index: number; size: number }> {
+  if (!storage) throw new Error('Storage not configured.');
+  const path = partPathPrefix(interviewToken, sessionId) + partFileName(index);
+  const storageRef = ref(storage, path);
+  const isCritical = index === 0;
+  const maxRetries = isCritical ? 3 : 1;
+  let attempt = 0;
+  let lastErr: unknown;
+
+  while (attempt <= maxRetries) {
+    try {
+      const task = uploadBytesResumable(storageRef, blob, {
+        contentType: 'video/webm',
+        customMetadata: { index: String(index) },
+      });
+      await new Promise<void>((resolve, reject) => {
+        task.on('state_changed', undefined, reject, () => resolve());
+      });
+      return { path, index, size: blob.size };
+    } catch (err) {
+      lastErr = err;
+      attempt += 1;
+      if (attempt > maxRetries) break;
+      const backoffMs = isCritical ? 500 * 2 ** (attempt - 1) : 2000;
+      console.warn(`[storageUpload] part ${index} attempt ${attempt} failed; retrying in ${backoffMs}ms`, err);
+      await delay(backoffMs);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(`Part ${index} upload failed`);
+}
+
 export async function uploadRecording(
   interviewToken: string,
   sessionId: string,

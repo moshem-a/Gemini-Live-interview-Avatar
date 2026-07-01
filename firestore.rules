@@ -80,7 +80,7 @@ service cloud.firestore {
         let s = request.resource.data;
         return isSignedIn()
           && resource.data.candidateUid == request.auth.uid
-          && resource.data.status in ['in_progress', 'completed']
+          && resource.data.status in ['in_progress', 'completed', 'awaiting_finalize']
           && !('evaluation' in s)
           && s.ownerUid == resource.data.ownerUid
           && s.token == resource.data.token

@@ -8,7 +8,6 @@
  * events are measured from recorder.start(). See useLiveSession's getMediaGraph
  * for the audio taps this consumes (never recreate the avatar element source).
  */
-import fixWebmDuration from 'fix-webm-duration';
 import type { TimedEvent } from '../types/interview';
 
 export interface CompositeRecorderOptions {
@@ -188,17 +187,45 @@ export class CompositeRecorder {
 
     this.startTime = performance.now();
     this.stopped = false;
-    this.recorder.start(5000); // 5s timeslices
+    // 10 s timeslices — halves upload load vs 5 s while keeping the worst-case
+    // data-loss window (last unuploaded chunk) small if the tab closes.
+    this.recorder.start(10_000);
     this.drawFrame();
   }
 
+  /**
+   * Request the MediaRecorder to flush its current buffer as an immediate
+   * `dataavailable` event. Safe to call from a synchronous handler (e.g.
+   * pagehide) — we just enqueue the flush; the actual delivery may not
+   * complete before the tab dies.
+   */
+  flushRequestData(): void {
+    try { this.recorder?.requestData?.(); } catch { /* ignore */ }
+  }
+
+  /**
+   * Synchronous stop — fires from unload handlers where async work is unsafe.
+   * Does NOT wait for `onstop`, does NOT compose or fix the duration.
+   */
+  stopSync(): void {
+    if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
+    this.stopped = true;
+    try { this.recorder?.stop(); } catch { /* ignore */ }
+  }
+
+  /**
+   * Normal end-of-interview stop. Fires the final `dataavailable` chunk (which
+   * goes through `onChunk` → part upload) and returns metadata. The blob is
+   * kept for legacy fallback callers but the server does compose + duration
+   * fix from the uploaded parts under the chunked-upload flow.
+   */
   async stop(): Promise<{ blob: Blob; durationMs: number; events: TimedEvent[]; mimeType: string }> {
     this.durationMs = this.elapsedMs();
     this.stopped = true;
     if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
 
     const recorder = this.recorder;
-    let blob = await new Promise<Blob>((resolve) => {
+    const blob = await new Promise<Blob>((resolve) => {
       if (!recorder || recorder.state === 'inactive') {
         resolve(new Blob(this.chunks, { type: this.mimeType }));
         return;
@@ -208,16 +235,6 @@ export class CompositeRecorder {
     });
 
     if (this.mixCtx) { try { await this.mixCtx.close(); } catch { /* ignore */ } this.mixCtx = null; }
-
-    // Write the EBML Duration element into the recorded WebM so browsers can
-    // show a real seek bar AND stream the file as it plays instead of having
-    // to download the whole thing first. Best-effort; failures fall through.
-    try {
-      const fixed = await fixWebmDuration(blob, this.durationMs, { logger: false });
-      if (fixed && fixed.size > 0) blob = fixed;
-    } catch (e) {
-      console.warn('[recorder] WebM duration fix failed:', e);
-    }
 
     return { blob, durationMs: this.durationMs, events: this.events, mimeType: this.mimeType };
   }
