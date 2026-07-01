@@ -93,6 +93,19 @@ export const ResultsView: React.FC = () => {
 
       <main className="max-w-6xl mx-auto px-5 sm:px-6 py-8 grid lg:grid-cols-[1fr_380px] gap-6">
         <div className="space-y-6 animate-fade-up">
+          {(session.candidateName || session.candidateEmail) && (
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-full bg-gradient-to-br from-brand-500 to-violet-600 grid place-items-center text-white font-bold text-lg shrink-0">
+                {(session.candidateName || session.candidateEmail || '?')[0].toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-lg font-extrabold tracking-tight truncate">{session.candidateName || 'Candidate'}</div>
+                {session.candidateEmail && (
+                  <a href={`mailto:${session.candidateEmail}`} className="text-sm text-brand-600 hover:text-brand-500 truncate block">{session.candidateEmail}</a>
+                )}
+              </div>
+            </div>
+          )}
           {!ev ? (
             <Card className="p-8 text-center">
               {(() => {

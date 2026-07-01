@@ -25,7 +25,16 @@ export const InterviewRoom: React.FC = () => {
   const location = useLocation();
   const { ensureAnonymous } = useAuth();
 
-  const chosenLanguage = (location.state as { language?: string } | null)?.language;
+  const navState = (location.state as { language?: string; name?: string; email?: string } | null);
+  const chosenLanguage = navState?.language;
+  const candidateName = navState?.name?.trim() || '';
+  const candidateEmail = navState?.email?.trim().toLowerCase() || '';
+
+  // If someone reloads this URL directly (or lands here without going through
+  // the form), send them back to fill in name + email.
+  useEffect(() => {
+    if (!candidateName || !candidateEmail) navigate(`/i/${token}`, { replace: true });
+  }, [candidateName, candidateEmail, token, navigate]);
 
   const [phase, setPhase] = useState<Phase>('preparing');
   const [fatal, setFatal] = useState<string | null>(null);
@@ -163,6 +172,8 @@ export const InterviewRoom: React.FC = () => {
         templateId: interview.templateId,
         ownerUid: interview.ownerUid,
         candidateUid: candidateUidRef.current,
+        candidateName,
+        candidateEmail,
         candidateLanguage: languageRef.current,
         status: 'in_progress',
         transcript: [],

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getPublishedInterview } from '../services/db';
 import { languageName } from '../services/configMapper';
@@ -7,6 +7,8 @@ import { useAuth } from '../lib/auth';
 import { avatarPosterSrc } from '../components/AvatarDisplay';
 import { Button, Card, Badge, inputCls, labelCls, Spinner } from '../components/ui';
 import type { PublishedInterview } from '../types/interview';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const CandidateLanding: React.FC = () => {
   const { token = '' } = useParams();
@@ -17,6 +19,9 @@ export const CandidateLanding: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>('');
   const [consent, setConsent] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [attempted, setAttempted] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -36,18 +41,30 @@ export const CandidateLanding: React.FC = () => {
     })();
   }, [token]);
 
+  const nameOk = name.trim().length >= 2;
+  const emailOk = EMAIL_RE.test(email.trim());
+  const canContinue = useMemo(() => nameOk && emailOk && consent, [nameOk, emailOk, consent]);
+
   if (loading) return <Centered><Spinner className="text-brand-500" /></Centered>;
   if (error || !interview) return <Centered><span className="text-rose-500">{error}</span></Centered>;
 
   const poster = avatarPosterSrc(interview.avatar);
   const start = () => {
+    setAttempted(true);
+    if (!canContinue) return;
     // Kick off everything heavy NOW (the click is also the media-permission
     // gesture) so the room is ready by the time it mounts.
     prewarmInterview(token, language).catch(() => {});
     prewarmMedia(interview.captureCandidateCamera);
     ensureAnonymous().catch(() => {});
-    navigate(`/i/${token}/room`, { state: { language } });
+    navigate(`/i/${token}/room`, {
+      state: { language, name: name.trim(), email: email.trim().toLowerCase() },
+    });
   };
+
+  const showNameError = attempted && !nameOk;
+  const showEmailError = attempted && !emailOk;
+  const showConsentError = attempted && !consent;
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-5 py-10 overflow-hidden">
@@ -73,7 +90,36 @@ export const CandidateLanding: React.FC = () => {
             You're about to start a live interview for the <span className="font-semibold text-slate-700 dark:text-slate-200">{interview.role}</span> role.
           </p>
 
-          <div className="mt-6">
+          {/* Candidate identity */}
+          <div className="mt-5">
+            <label className={labelCls}>Your full name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Alex Cohen"
+              autoComplete="name"
+              autoFocus
+              className={`${inputCls} ${showNameError ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
+            />
+            {showNameError && <p className="mt-1 text-xs text-rose-500">Please enter your name.</p>}
+          </div>
+
+          <div className="mt-4">
+            <label className={labelCls}>Email address</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              autoComplete="email"
+              inputMode="email"
+              className={`${inputCls} ${showEmailError ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
+            />
+            {showEmailError && <p className="mt-1 text-xs text-rose-500">Please enter a valid email address.</p>}
+          </div>
+
+          <div className="mt-4">
             <label className={labelCls}>Interview language</label>
             {interview.candidateMayChooseLanguage && interview.allowedLanguages.length > 1 ? (
               <select value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls}>
@@ -90,8 +136,9 @@ export const CandidateLanding: React.FC = () => {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 rounded accent-brand-600" />
             <span>I consent to this interview being recorded {interview.captureCandidateCamera ? '(camera and microphone)' : '(microphone)'} for evaluation by the hiring team.</span>
           </label>
+          {showConsentError && <p className="mt-1 text-xs text-rose-500">Please tick the consent box.</p>}
 
-          <Button onClick={start} disabled={!consent} size="lg" className="mt-6 w-full">Continue →</Button>
+          <Button onClick={start} size="lg" className="mt-6 w-full">Continue →</Button>
           <p className="mt-3 text-center text-xs text-slate-400">
             You'll be asked to allow {interview.captureCandidateCamera ? 'camera & microphone' : 'microphone'} access.
           </p>

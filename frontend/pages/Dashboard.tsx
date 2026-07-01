@@ -156,7 +156,8 @@ export const Dashboard: React.FC = () => {
               <table className="w-full text-sm">
                 <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-white/10">
                   <tr>
-                    <th className="text-left font-medium px-5 py-3.5">Interview</th>
+                    <th className="text-left font-medium px-5 py-3.5">Candidate</th>
+                    <th className="text-left font-medium px-5 py-3.5 hidden md:table-cell">Interview</th>
                     <th className="text-left font-medium px-5 py-3.5 hidden sm:table-cell">Date</th>
                     <th className="text-left font-medium px-5 py-3.5">Score</th>
                     <th className="text-left font-medium px-5 py-3.5">Result</th>
@@ -166,7 +167,11 @@ export const Dashboard: React.FC = () => {
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {sessions.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03] transition-colors">
-                      <td className="px-5 py-3.5 font-medium">{titleFor(s.templateId)}</td>
+                      <td className="px-5 py-3.5">
+                        <div className="font-medium text-slate-900 dark:text-white">{s.candidateName || <span className="text-slate-400 italic">Anonymous</span>}</div>
+                        {s.candidateEmail && <div className="text-xs text-slate-500 truncate max-w-[220px]">{s.candidateEmail}</div>}
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300 hidden md:table-cell">{titleFor(s.templateId)}</td>
                       <td className="px-5 py-3.5 text-slate-500 hidden sm:table-cell">{new Date(s.createdAt).toLocaleDateString()} {new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                       <td className="px-5 py-3.5 font-bold">{s.evaluation ? Math.round(s.evaluation.overallScore) : '—'}</td>
                       <td className="px-5 py-3.5"><RecBadge session={s} /></td>

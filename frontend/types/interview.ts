@@ -208,6 +208,8 @@ export interface Session {
   templateId: string;
   ownerUid: string;
   candidateUid: string; // anonymous-auth uid
+  candidateName?: string;
+  candidateEmail?: string;
   candidateLanguage: LanguageCode;
   status: SessionStatus;
   transcript: TranscriptEntry[];
