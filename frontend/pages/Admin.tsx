@@ -72,11 +72,19 @@ export const Admin: React.FC = () => {
       />
 
       <main className="max-w-5xl mx-auto px-5 sm:px-6 py-8 space-y-6 animate-fade-up">
-        <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">User access</h1>
-          <p className="mt-1 text-slate-500 dark:text-slate-400">
-            Approve interviewers who request access. Only approved users can create interviews, publish links, or review results.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight">User access</h1>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">
+              Approve interviewers who request access. Only approved users can create interviews, publish links, or review results.
+            </p>
+          </div>
+          <Link
+            to="/admin/companies"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold rounded-full px-4 py-2 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/15"
+          >
+            🏢 Manage companies
+          </Link>
         </div>
 
         {/* Filter tabs */}

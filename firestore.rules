@@ -10,7 +10,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
     function isSuperAdmin() {
-      return isSignedIn() && request.auth.token.email == 'admin@moshem.altostrat.com';
+      // Keep this list in sync with SUPER_ADMIN_EMAILS in frontend/types/interview.ts.
+      return isSignedIn() && request.auth.token.email in [
+        'admin@moshem.altostrat.com',
+        'moshem@google.com',
+      ];
     }
     function isApproved(uid) {
       return isOwner(uid) && (
@@ -21,7 +25,9 @@ service cloud.firestore {
     }
 
     // User records for the approval workflow.
-    //  - any signed-in user can read/create their own pending record
+    //  - any signed-in user can read/create their own record
+    //  - a recruiter listed on a company may self-onboard as 'approved' with the
+    //    matching companyId (auto-approval on first sign-in)
     //  - super-admin can list / read / update / delete any user
     match /users/{uid} {
       allow get: if isOwner(uid) || isSuperAdmin();
@@ -31,8 +37,26 @@ service cloud.firestore {
                     && (
                       request.resource.data.status == 'pending'
                       || (isSuperAdmin() && request.resource.data.status == 'approved')
+                      // Recruiter self-onboarding: company must exist, be active,
+                      // and list this user's email in recruiterEmails.
+                      || (
+                        request.resource.data.status == 'approved'
+                        && 'companyId' in request.resource.data
+                        && exists(/databases/$(database)/documents/companies/$(request.resource.data.companyId))
+                        && get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.status == 'active'
+                        && request.auth.token.email in get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.recruiterEmails
+                      )
                     );
       allow update, delete: if isSuperAdmin();
+    }
+
+    // Tenant companies. Managed by super-admin. Any signed-in user may READ a
+    // company (they need this to check whether their email is on the roster
+    // and to render the recruiter dashboard); mutations are super-admin only.
+    match /companies/{companyId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if isSuperAdmin();
     }
 
     // Interviewer profile (kept for compatibility — owner only).
@@ -40,11 +64,28 @@ service cloud.firestore {
       allow read, write: if isOwner(uid);
     }
 
+    // Any approved recruiter of the same company can read/write templates that
+    // belong to the company (co-authoring within a tenant).
+    function sameCompanyApproved(companyId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.companyId == companyId;
+    }
+
     // Interview templates — full data (JD, weights). Owner must be APPROVED to write.
+    // NOTE: `isSuperAdmin()` is a query-level pass (doesn't touch resource.data),
+    // so super-admins can `list templates where companyId == X` without needing
+    // a `sameCompanyApproved` guarantee. Without this, Firestore would reject
+    // the query (it can't PROVE `isOwner` is satisfied by the filter alone).
     match /templates/{templateId} {
-      allow read: if isOwner(resource.data.ownerUid) || isSuperAdmin();
+      allow read: if isSuperAdmin()
+                  || isOwner(resource.data.ownerUid)
+                  || ('companyId' in resource.data && sameCompanyApproved(resource.data.companyId));
       allow create: if isApproved(request.resource.data.ownerUid);
-      allow update, delete: if isApproved(resource.data.ownerUid);
+      allow update, delete: if isSuperAdmin()
+                            || isApproved(resource.data.ownerUid)
+                            || ('companyId' in resource.data && sameCompanyApproved(resource.data.companyId));
     }
 
     // Published, shareable interviews. The doc id is the candidate token.
@@ -69,33 +110,47 @@ service cloud.firestore {
           && s.candidateUid == request.auth.uid
           && s.status == 'in_progress'
           && !('evaluation' in s)
+          && !('fraudReport' in s)
           && interview.status == 'active'
           && s.ownerUid == interview.ownerUid
           && s.templateId == interview.templateId;
       }
 
-      // Candidate may update transcript/recording while in progress, but never
-      // touch evaluation, ownerUid, token, or candidateUid.
+      // Candidate may update transcript/recording/fraudProbePath while in
+      // progress, but never touch evaluation, fraudReport, ownerUid, token,
+      // or candidateUid.
       function validCandidateUpdate() {
         let s = request.resource.data;
         return isSignedIn()
           && resource.data.candidateUid == request.auth.uid
           && resource.data.status in ['in_progress', 'completed', 'awaiting_finalize']
           && !('evaluation' in s)
+          && !('fraudReport' in s)
           && s.ownerUid == resource.data.ownerUid
           && s.token == resource.data.token
           && s.candidateUid == resource.data.candidateUid;
       }
 
-      allow get: if isOwner(resource.data.ownerUid)
+      allow get: if isSuperAdmin()
+                 || isOwner(resource.data.ownerUid)
+                 || ('companyId' in resource.data && sameCompanyApproved(resource.data.companyId))
                  || (isSignedIn() && resource.data.candidateUid == request.auth.uid
                      && !('evaluation' in resource.data));
-      allow list: if isOwner(resource.data.ownerUid);
+      // isSuperAdmin() is a query-level pass so admins can list company-scoped
+      // sessions where they don't happen to have companyId in their user doc.
+      allow list: if isSuperAdmin()
+                  || isOwner(resource.data.ownerUid)
+                  || ('companyId' in resource.data && sameCompanyApproved(resource.data.companyId));
       allow create: if validNewSession();
-      allow update: if isOwner(resource.data.ownerUid) || validCandidateUpdate();
-      allow delete: if isOwner(resource.data.ownerUid);
-      // NOTE: the `evaluation` field is written exclusively by the backend via
-      // the Admin SDK, which bypasses these rules.
+      allow update: if isSuperAdmin()
+                    || isOwner(resource.data.ownerUid)
+                    || ('companyId' in resource.data && sameCompanyApproved(resource.data.companyId))
+                    || validCandidateUpdate();
+      allow delete: if isSuperAdmin()
+                    || isOwner(resource.data.ownerUid)
+                    || ('companyId' in resource.data && sameCompanyApproved(resource.data.companyId));
+      // NOTE: `evaluation` and `fraudReport` are written exclusively by the
+      // backend via the Admin SDK, which bypasses these rules.
     }
   }
 }

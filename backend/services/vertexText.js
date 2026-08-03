@@ -29,13 +29,19 @@ async function token() {
 
 /**
  * Generate structured JSON. Returns the parsed object.
- * @param {{ model:string, system:string, user:string, schema?:object, temperature?:number }} opts
+ *
+ * `parts` (optional) lets the caller assemble a richer user turn — e.g. a
+ * mix of text and inline images: `[{ text }, { inlineData:{ mimeType, data:base64 } }, ...]`.
+ * When provided, `user` is ignored.
+ *
+ * @param {{ model:string, system:string, user?:string, parts?:Array<object>, schema?:object, temperature?:number }} opts
  */
-export async function generateJson({ model, system, user, schema, temperature = 0.2 }) {
+export async function generateJson({ model, system, user, parts, schema, temperature = 0.2 }) {
   if (!PROJECT) throw new Error('GOOGLE_CLOUD_PROJECT not set.');
+  const userParts = Array.isArray(parts) && parts.length ? parts : [{ text: user || '' }];
   const body = {
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text: user }] }],
+    contents: [{ role: 'user', parts: userParts }],
     generationConfig: {
       temperature,
       responseMimeType: 'application/json',
@@ -59,8 +65,8 @@ export async function generateJson({ model, system, user, schema, temperature = 
   }
 
   const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.map((p) => p.text || '').join('').trim();
+  const responseParts = data?.candidates?.[0]?.content?.parts || [];
+  const text = responseParts.map((p) => p.text || '').join('').trim();
   if (!text) throw new Error('Empty response from model.');
 
   try {

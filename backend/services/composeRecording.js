@@ -23,19 +23,26 @@ import { getBucket } from '../lib/firebaseAdmin.js';
 const fixWebmDuration = fixWebmDurationMod?.default || fixWebmDurationMod;
 
 const COMPOSE_LIMIT = 32;
-const PART_RE = /^recordings\/[^/]+\/[^/]+\/part-\d{4}\.webm$/;
+const PART_NAME_RE = /^part-(\d{4})\.webm$/;
 const DURATION_FIX_MAX_MS = 60 * 60 * 1000; // 60 min
 
-/** Fetch all part-*.webm objects under a session prefix, ordered by index. */
+/**
+ * Fetch all part-*.webm objects DIRECTLY under `prefix`, ordered by index.
+ * We deliberately exclude files nested one level deeper (e.g. `r1/part-*`),
+ * since those belong to a different resume segment produced by a fresh
+ * MediaRecorder whose EBML header wouldn't line up with these bytes.
+ */
 async function listSessionParts(bucket, prefix) {
   const [files] = await bucket.getFiles({ prefix, autoPaginate: true });
-  const parts = files
-    .filter((f) => PART_RE.test(f.name))
-    .map((f) => {
-      const m = /part-(\d{4})\.webm$/.exec(f.name);
-      return { file: f, index: m ? parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER };
-    })
-    .sort((a, b) => a.index - b.index);
+  const parts = [];
+  for (const f of files) {
+    if (!f.name.startsWith(prefix)) continue;
+    const relPath = f.name.slice(prefix.length);
+    const m = PART_NAME_RE.exec(relPath);
+    if (!m) continue;
+    parts.push({ file: f, index: parseInt(m[1], 10) });
+  }
+  parts.sort((a, b) => a.index - b.index);
   return parts;
 }
 
@@ -82,22 +89,27 @@ async function applyDurationFix(bucket, finalFile, durationMs) {
 }
 
 /**
- * Compose all `part-NNNN.webm` under recordings/{token}/{sessionId}/ into
- * recordings/{token}/{sessionId}.webm and clean up.
+ * Compose all `part-NNNN.webm` under the session's active prefix (either the
+ * default `recordings/{token}/{sessionId}/` or a resume subprefix like
+ * `recordings/{token}/{sessionId}/r1/`) into `recordings/{token}/{sessionId}.webm`.
  *
  * @param {{
  *   interviewToken: string,
  *   sessionId: string,
+ *   partPathPrefix?: string,
  *   durationMs?: number,
  *   mimeType?: string,
  * }} opts
  * @returns {Promise<{storagePath: string, size: number, partsUsed: number, durationMs: number, durationFixed: boolean}>}
  */
-export async function composeSessionRecording({ interviewToken, sessionId, durationMs = 0 }) {
+export async function composeSessionRecording({
+  interviewToken, sessionId, partPathPrefix, durationMs = 0,
+}) {
   if (!interviewToken || !sessionId) throw new Error('interviewToken and sessionId are required');
   const bucket = getBucket();
 
-  const prefix = `recordings/${interviewToken}/${sessionId}/`;
+  const prefix = partPathPrefix || `recordings/${interviewToken}/${sessionId}/`;
+  if (!prefix.endsWith('/')) throw new Error('partPathPrefix must end with a "/"');
   const finalName = `recordings/${interviewToken}/${sessionId}.webm`;
 
   const parts = await listSessionParts(bucket, prefix);
@@ -114,17 +126,19 @@ export async function composeSessionRecording({ interviewToken, sessionId, durat
     throw err;
   }
 
-  console.log(`[composeRecording] composing ${parts.length} parts → ${finalName}`);
+  console.log(`[composeRecording] composing ${parts.length} parts from ${prefix} → ${finalName}`);
   const finalFile = await composeTree(bucket, parts.map((p) => p.file), finalName);
   const [metadata] = await finalFile.getMetadata();
   const size = Number(metadata.size || 0);
 
   const fixResult = await applyDurationFix(bucket, finalFile, durationMs);
 
-  // Best-effort cleanup of parts + intermediate files (never fail on cleanup).
+  // Best-effort cleanup of ALL parts / intermediate files for this session
+  // (including any abandoned resume-segment subprefixes). Never fail on cleanup.
+  const cleanupRoot = `recordings/${interviewToken}/${sessionId}/`;
   try {
-    await bucket.deleteFiles({ prefix, force: true });
-    console.log(`[composeRecording] cleaned up parts under ${prefix}`);
+    await bucket.deleteFiles({ prefix: cleanupRoot, force: true });
+    console.log(`[composeRecording] cleaned up parts under ${cleanupRoot}`);
   } catch (e) {
     console.warn('[composeRecording] cleanup failed (non-fatal):', e?.message || e);
   }

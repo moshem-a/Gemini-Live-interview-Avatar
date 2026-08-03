@@ -22,7 +22,11 @@ export function createBlob(data: Float32Array): { data: string; mimeType: string
   const l = data.length;
   const int16 = new Int16Array(l);
   for (let i = 0; i < l; i++) {
-    int16[i] = data[i] * 32768;
+    // Clamp to [-1, 1] before scaling. Multiplying by 32768 unclamped wraps a
+    // full-scale +1.0 sample to -32768 (a max-amplitude discontinuity — an
+    // audible "bash"). Scale by 32767 and clamp to stay in range.
+    const s = data[i] < -1 ? -1 : data[i] > 1 ? 1 : data[i];
+    int16[i] = Math.round(s * 32767);
   }
   return {
     data: encode(new Uint8Array(int16.buffer)),

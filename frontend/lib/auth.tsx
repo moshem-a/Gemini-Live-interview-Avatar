@@ -12,19 +12,22 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import {
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
   signInAnonymously,
   signOut as fbSignOut,
   onAuthStateChanged,
   type User,
 } from 'firebase/auth';
 import { auth, firebaseReady } from './firebase';
-import { ensureUserRecord, getUserRecord } from '../services/db';
-import { SUPER_ADMIN_EMAIL, type UserRecord } from '../types/interview';
+import { ensureUserRecord, getUserRecord, getCompany } from '../services/db';
+import { isSuperAdminEmail, type UserRecord, type Company } from '../types/interview';
 
 interface AuthState {
   user: User | null;
   /** The interviewer's `users/{uid}` record (null for anonymous or not yet loaded). */
   userRecord: UserRecord | null;
+  /** The company this user belongs to, if any (auto-loaded from userRecord.companyId). */
+  company: Company | null;
   loading: boolean;
   ready: boolean;
   /** True once we've finished resolving the userRecord (or determined it's N/A). */
@@ -33,6 +36,7 @@ interface AuthState {
   /** Refresh the userRecord from Firestore (e.g. after approval). */
   refreshUserRecord: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   ensureAnonymous: () => Promise<User>;
   getIdToken: () => Promise<string | null>;
@@ -43,17 +47,18 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [userRecord, setUserRecord] = useState<UserRecord | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
   const [recordReady, setRecordReady] = useState(false);
 
-  const isSuperAdmin = !!user && !user.isAnonymous && user.email === SUPER_ADMIN_EMAIL;
+  const isSuperAdmin = !!user && !user.isAnonymous && isSuperAdminEmail(user.email);
 
   // Load (and lazily create) the user record for the current Google user.
   const resolveUserRecord = useCallback(async (u: User | null) => {
-    if (!u || u.isAnonymous) { setUserRecord(null); setRecordReady(true); return; }
+    if (!u || u.isAnonymous) { setUserRecord(null); setCompany(null); setRecordReady(true); return; }
     setRecordReady(false);
     try {
-      const isAdmin = u.email === SUPER_ADMIN_EMAIL;
+      const isAdmin = isSuperAdminEmail(u.email);
       const rec = await ensureUserRecord(
         u.uid,
         u.email || '',
@@ -62,9 +67,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin ? 'approved' : 'pending',
       );
       setUserRecord(rec);
+      if (rec.companyId) {
+        try { setCompany(await getCompany(rec.companyId)); }
+        catch { setCompany(null); }
+      } else {
+        setCompany(null);
+      }
     } catch (e) {
       console.warn('[auth] failed to load user record', e);
       setUserRecord(null);
+      setCompany(null);
     } finally {
       setRecordReady(true);
     }
@@ -90,6 +102,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const rec = await getUserRecord(user.uid);
       setUserRecord(rec);
+      if (rec?.companyId) {
+        try { setCompany(await getCompany(rec.companyId)); }
+        catch { setCompany(null); }
+      } else {
+        setCompany(null);
+      }
     } finally {
       setRecordReady(true);
     }
@@ -99,6 +117,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!auth) throw new Error('Firebase is not configured.');
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
+  }, []);
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    if (!auth) throw new Error('Firebase is not configured.');
+    await signInWithEmailAndPassword(auth, email.trim(), password);
   }, []);
 
   const signOut = useCallback(async () => {
@@ -122,12 +145,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const value: AuthState = {
     user,
     userRecord,
+    company,
     loading,
     ready: firebaseReady,
     recordReady,
     isSuperAdmin,
     refreshUserRecord,
     signInWithGoogle,
+    signInWithEmail,
     signOut,
     ensureAnonymous,
     getIdToken,

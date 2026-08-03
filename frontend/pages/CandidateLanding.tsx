@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getPublishedInterview } from '../services/db';
+import { getPublishedInterview, getSession } from '../services/db';
 import { languageName } from '../services/configMapper';
 import { prewarmInterview, prewarmMedia } from '../services/prewarm';
 import { useAuth } from '../lib/auth';
 import { avatarPosterSrc } from '../components/AvatarDisplay';
 import { Button, Card, Badge, inputCls, labelCls, Spinner } from '../components/ui';
-import type { PublishedInterview } from '../types/interview';
+import { readResumeMemo, clearResumeMemo, type ResumeMemo } from '../services/resumeMemo';
+import type { PublishedInterview, Session } from '../types/interview';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -23,15 +24,56 @@ export const CandidateLanding: React.FC = () => {
   const [email, setEmail] = useState('');
   const [attempted, setAttempted] = useState(false);
 
+  // Resume state: if we discover an in-progress session for this device
+  // within the interview's rejoin window, offer the candidate to continue.
+  const [resumable, setResumable] = useState<{
+    memo: ResumeMemo;
+    session: Session;
+    windowMs: number;
+    resumeExpiresAt: number;
+  } | null>(null);
+  const [resumeTick, setResumeTick] = useState(0);
+
   useEffect(() => {
     (async () => {
       try {
         const pub = await getPublishedInterview(token);
         if (!pub || pub.status !== 'active' || (pub.expiresAt && Date.now() > pub.expiresAt)) {
           setError('This interview link is no longer available.');
-        } else {
-          setInterview(pub);
-          setLanguage(pub.defaultLanguage);
+          return;
+        }
+        setInterview(pub);
+        setLanguage(pub.defaultLanguage);
+
+        // Look for a locally-remembered in-progress session for this link.
+        const memo = readResumeMemo(token);
+        const windowMin = Math.max(0, Math.min(15, pub.resumeWindowMin ?? 3));
+        if (memo && windowMin > 0) {
+          try {
+            // Anonymous-auth must be signed in to READ the session doc.
+            await ensureAnonymous();
+            const s = await getSession(memo.sessionId);
+            const windowMs = windowMin * 60_000;
+            const anchorAt = s?.lastActiveAt || s?.createdAt || memo.startedAt;
+            const resumeExpiresAt = anchorAt + windowMs;
+            if (
+              s
+              && s.token === token
+              && s.candidateUid === memo.candidateUid
+              && (s.status === 'in_progress' || s.status === 'awaiting_finalize')
+              && Date.now() < resumeExpiresAt
+            ) {
+              setResumable({ memo, session: s, windowMs, resumeExpiresAt });
+              setName(memo.candidateName || '');
+              setEmail(memo.candidateEmail || '');
+              setLanguage(memo.language || pub.defaultLanguage);
+            } else {
+              // Expired or completed elsewhere — forget it so we don't keep asking.
+              clearResumeMemo(token);
+            }
+          } catch (readErr) {
+            console.warn('[candidate] resume lookup failed', readErr);
+          }
         }
       } catch (e: any) {
         setError(e?.message || 'Could not load this interview.');
@@ -39,7 +81,27 @@ export const CandidateLanding: React.FC = () => {
         setLoading(false);
       }
     })();
-  }, [token]);
+  }, [token, ensureAnonymous]);
+
+  // Live countdown while the resume card is visible.
+  useEffect(() => {
+    if (!resumable) return;
+    const id = window.setInterval(() => setResumeTick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [resumable]);
+
+  const secondsLeft = useMemo(() => {
+    if (!resumable) return 0;
+    return Math.max(0, Math.ceil((resumable.resumeExpiresAt - Date.now()) / 1000));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumable, resumeTick]);
+
+  useEffect(() => {
+    if (resumable && secondsLeft === 0) {
+      clearResumeMemo(token);
+      setResumable(null);
+    }
+  }, [secondsLeft, resumable, token]);
 
   const nameOk = name.trim().length >= 2;
   const emailOk = EMAIL_RE.test(email.trim());
@@ -57,9 +119,35 @@ export const CandidateLanding: React.FC = () => {
     prewarmInterview(token, language).catch(() => {});
     prewarmMedia(interview.captureCandidateCamera);
     ensureAnonymous().catch(() => {});
+    // Clear any stale resume record when starting fresh.
+    clearResumeMemo(token);
     navigate(`/i/${token}/room`, {
       state: { language, name: name.trim(), email: email.trim().toLowerCase() },
     });
+  };
+
+  const resume = () => {
+    if (!resumable) return;
+    prewarmInterview(token, resumable.memo.language || language).catch(() => {});
+    prewarmMedia(interview.captureCandidateCamera);
+    ensureAnonymous().catch(() => {});
+    navigate(`/i/${token}/room`, {
+      state: {
+        language: resumable.memo.language || language,
+        name: resumable.memo.candidateName,
+        email: resumable.memo.candidateEmail,
+        resumeSessionId: resumable.memo.sessionId,
+      },
+    });
+  };
+
+  const restartFromScratch = () => {
+    clearResumeMemo(token);
+    setResumable(null);
+    setName('');
+    setEmail('');
+    setConsent(false);
+    setAttempted(false);
   };
 
   const showNameError = attempted && !nameOk;
@@ -89,6 +177,36 @@ export const CandidateLanding: React.FC = () => {
           <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
             You're about to start a live interview for the <span className="font-semibold text-slate-700 dark:text-slate-200">{interview.role}</span> role.
           </p>
+
+          {resumable && (
+            <div className="mt-5 rounded-2xl border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 p-4">
+              <div className="flex items-start gap-3">
+                <span className="text-2xl leading-none mt-0.5">🔄</span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-emerald-800 dark:text-emerald-200">
+                    Rejoin your interview
+                  </div>
+                  <p className="mt-1 text-sm text-emerald-800/80 dark:text-emerald-200/80">
+                    We saved your progress
+                    {resumable.memo.candidateName ? ` for ${resumable.memo.candidateName}` : ''}.
+                    Rejoin now and the interviewer will pick up right where you left off.
+                  </p>
+                  <p className="mt-1 text-xs text-emerald-700/70 dark:text-emerald-300/70">
+                    Time remaining to rejoin:{' '}
+                    <b>{Math.floor(secondsLeft / 60)}m {String(secondsLeft % 60).padStart(2, '0')}s</b>
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="success" size="md" onClick={resume}>
+                  Rejoin interview →
+                </Button>
+                <Button variant="ghost" size="md" onClick={restartFromScratch}>
+                  Start over
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Candidate identity */}
           <div className="mt-5">

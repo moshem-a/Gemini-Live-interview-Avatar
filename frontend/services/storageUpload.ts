@@ -45,9 +45,17 @@ export function recordingPath(interviewToken: string, sessionId: string): string
   return `recordings/${interviewToken}/${sessionId}.webm`;
 }
 
-/** Directory under which per-timeslice part-NNNN.webm objects live. */
-export function partPathPrefix(interviewToken: string, sessionId: string): string {
-  return `recordings/${interviewToken}/${sessionId}/`;
+/**
+ * Directory under which per-timeslice part-NNNN.webm objects live.
+ *
+ * On resume, `resumeIndex > 0` shifts writes into a `.../r{N}/` subfolder so
+ * the fresh MediaRecorder's parts don't collide with the abandoned parts
+ * from the previous connection. The backend composes only the parts under
+ * the CURRENT prefix.
+ */
+export function partPathPrefix(interviewToken: string, sessionId: string, resumeIndex = 0): string {
+  const base = `recordings/${interviewToken}/${sessionId}/`;
+  return resumeIndex > 0 ? `${base}r${resumeIndex}/` : base;
 }
 
 export function partFileName(index: number): string {
@@ -71,9 +79,10 @@ export async function uploadRecordingPart(
   sessionId: string,
   index: number,
   blob: Blob,
+  resumeIndex = 0,
 ): Promise<{ path: string; index: number; size: number }> {
   if (!storage) throw new Error('Storage not configured.');
-  const path = partPathPrefix(interviewToken, sessionId) + partFileName(index);
+  const path = partPathPrefix(interviewToken, sessionId, resumeIndex) + partFileName(index);
   const storageRef = ref(storage, path);
   const isCritical = index === 0;
   const maxRetries = isCritical ? 3 : 1;

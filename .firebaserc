@@ -1,0 +1,13 @@
+{
+  "projects": {},
+  "targets": {
+    "agentic-system-488914": {
+      "storage": {
+        "interviews": [
+          "agentic-system-488914-interviews"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

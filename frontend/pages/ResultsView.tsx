@@ -6,6 +6,7 @@ import { getRecordingUrl, finalizeSession } from '../services/api';
 import { languageName } from '../services/configMapper';
 import { Button, Card, Badge, AppHeader, Logo, Spinner } from '../components/ui';
 import { RecordingPlayer } from '../components/RecordingPlayer';
+import { FraudPanel } from '../components/FraudPanel';
 import type { Session, InterviewTemplate } from '../types/interview';
 
 function fmt(ms: number): string {
@@ -28,8 +29,9 @@ const ScoreRing: React.FC<{ score: number; size?: number }> = ({ score, size = 1
 };
 
 export const ResultsView: React.FC = () => {
-  const { id = '' } = useParams();
+  const { id = '', slug: routeSlug } = useParams();
   const { getIdToken } = useAuth();
+  const base = routeSlug ? `/c/${routeSlug}` : '';
   const [session, setSession] = useState<Session | null>(null);
   const [template, setTemplate] = useState<InterviewTemplate | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,14 +82,14 @@ export const ResultsView: React.FC = () => {
   }, [template]);
 
   if (loading) return <Centered><Spinner className="text-brand-500" /></Centered>;
-  if (!session) return <Centered>Session not found. <Link to="/" className="text-brand-600 ml-1">Back</Link></Centered>;
+  if (!session) return <Centered>Session not found. <Link to={base || '/'} className="text-brand-600 ml-1">Back</Link></Centered>;
 
   const ev = session.evaluation;
 
   return (
     <div className="min-h-screen">
       <AppHeader
-        left={<><Link to="/" className="text-slate-400 hover:text-slate-600">←</Link><Logo /><span className="font-display font-bold tracking-tight">Results</span></>}
+        left={<><Link to={base || '/'} className="text-slate-400 hover:text-slate-600">←</Link><Logo /><span className="font-display font-bold tracking-tight">Results</span></>}
         right={<span className="text-sm text-slate-500">{new Date(session.createdAt).toLocaleString()} · {languageName(session.candidateLanguage)}</span>}
       />
 
@@ -106,6 +108,10 @@ export const ResultsView: React.FC = () => {
               </div>
             </div>
           )}
+          {session.fraudReport && (
+            <FraudPanel report={session.fraudReport} onSeek={seek} />
+          )}
+
           {!ev ? (
             <Card className="p-8 text-center">
               {(() => {
@@ -169,6 +175,14 @@ export const ResultsView: React.FC = () => {
                     </div>
                   ))}
                 </div>
+                {template?.scoringGuidance?.trim() && (
+                  <details className="mt-4 rounded-xl border border-slate-200 dark:border-white/10 p-3">
+                    <summary className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-300">
+                      Scoring rubric applied
+                    </summary>
+                    <p className="mt-2 text-sm text-slate-500 whitespace-pre-wrap">{template.scoringGuidance.trim()}</p>
+                  </details>
+                )}
               </Card>
 
               <div className="grid sm:grid-cols-2 gap-6">

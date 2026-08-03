@@ -5,14 +5,16 @@ import { presetSkills, type Preset } from '../data/presets';
 import { Button, Card, AppHeader, Logo, inputCls, labelCls } from '../components/ui';
 import {
   createTemplate, updateTemplate, getTemplate, publishInterview, generateToken,
+  getCompanyBySlug,
 } from '../services/db';
+import type { Company } from '../types/interview';
 import { uploadAsset, uploadGeneratedAvatar } from '../services/storageUpload';
 import { parseJobDescription, generateAvatar, generateTemplateFromTitle } from '../services/api';
 import { buildSystemInstruction, LANGUAGE_NAMES, languageName } from '../services/configMapper';
 import {
   BUILTIN_AVATARS, PREBUILT_VOICES,
   type InterviewTemplate, type Skill, type InterviewType, type Seniority,
-  type AvatarSelection, type VoiceSelection, type PublishedInterview,
+  type AvatarSelection, type VoiceSelection, type PublishedInterview, type InterviewQuestion,
 } from '../types/interview';
 
 const LANGS = Object.keys(LANGUAGE_NAMES);
@@ -25,6 +27,7 @@ function emptyTemplate(uid: string): Omit<InterviewTemplate, 'id' | 'createdAt' 
     roleType: '',
     jobDescription: '',
     skills: [],
+    questions: [],
     interviewType: 'mixed',
     seniority: 'mid',
     allowedLanguages: ['en-US'],
@@ -32,11 +35,15 @@ function emptyTemplate(uid: string): Omit<InterviewTemplate, 'id' | 'createdAt' 
     defaultLanguage: 'en-US',
     captureCandidateCamera: true,
     avatarEnabled: true,
-    avatar: { kind: 'default' },
+    // Default to the "Ben" built-in avatar so new interviews start with a
+    // fully-rendered persona out of the box.
+    avatar: { kind: 'builtin', avatarName: 'Ben' },
     voice: { kind: 'default' },
     extraInstructions: '',
+    scoringGuidance: '',
     passThreshold: 65,
     targetDurationMin: 15,
+    resumeWindowMin: 3,
   };
 }
 
@@ -66,11 +73,24 @@ const input = inputCls;
 const label = labelCls;
 
 export const TemplateEditor: React.FC = () => {
-  const { id } = useParams();
+  const { id, slug: routeSlug } = useParams();
   const isNew = !id || id === 'new';
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, getIdToken } = useAuth();
+  const { user, getIdToken, company: authCompany } = useAuth();
+  const isCompanyScope = !!routeSlug;
+  const base = isCompanyScope ? `/c/${routeSlug}` : '';
+  const [scopeCompany, setScopeCompany] = useState<Company | null>(null);
+  const company = scopeCompany;
+
+  useEffect(() => {
+    if (!routeSlug) { setScopeCompany(null); return; }
+    if (authCompany && authCompany.slug === routeSlug) {
+      setScopeCompany(authCompany);
+      return;
+    }
+    getCompanyBySlug(routeSlug).then(setScopeCompany).catch(() => setScopeCompany(null));
+  }, [routeSlug, authCompany?.id]);
 
   const presetFromNav = (location.state as { preset?: Preset } | null)?.preset;
   const [t, setT] = useState<Omit<InterviewTemplate, 'id' | 'createdAt' | 'updatedAt'> & { publishedToken?: string }>(
@@ -85,6 +105,7 @@ export const TemplateEditor: React.FC = () => {
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [autofillBusy, setAutofillBusy] = useState(false);
+  const voicePreviewRef = React.useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (isNew || !user) return;
@@ -122,6 +143,14 @@ export const TemplateEditor: React.FC = () => {
     set('skills', t.skills.map((s, idx) => (idx === i ? { ...s, ...patch } : s)));
   const addSkill = () => set('skills', [...t.skills, { id: `sk_${Date.now()}`, name: '', weight: 0.1 }]);
   const removeSkill = (i: number) => set('skills', t.skills.filter((_, idx) => idx !== i));
+
+  const questions = t.questions || [];
+  const updateQuestion = (i: number, patch: Partial<InterviewQuestion>) =>
+    set('questions', questions.map((q, idx) => (idx === i ? { ...q, ...patch } : q)));
+  const addQuestion = () =>
+    set('questions', [...questions, { id: `q_${Date.now()}`, text: '' }]);
+  const removeQuestion = (i: number) =>
+    set('questions', questions.filter((_, idx) => idx !== i));
   const normalizeWeights = () => {
     const total = t.skills.reduce((a, s) => a + (s.weight || 0), 0) || 1;
     set('skills', t.skills.map((s) => ({ ...s, weight: Math.round((s.weight / total) * 100) / 100 })));
@@ -186,6 +215,17 @@ export const TemplateEditor: React.FC = () => {
       setAiBusy(false);
     }
   };
+  const previewVoice = (name: string) => {
+    try { voicePreviewRef.current?.pause(); } catch { /* ignore */ }
+    const audio = new Audio(`/voice-samples/${name}.wav`);
+    voicePreviewRef.current = audio;
+    setMsg(`Playing “${name}”…`);
+    audio.onended = () => setMsg(null);
+    audio.play().catch(() =>
+      setMsg(`No preview clip for “${name}” yet. Run backend/scripts/generateVoiceSamples.js to create them.`),
+    );
+  };
+
   const onVoiceUpload = async (file: File) => {
     if (!user) return;
     setMsg('Uploading voice sample…');
@@ -198,7 +238,14 @@ export const TemplateEditor: React.FC = () => {
     if (!user) throw new Error('Not authenticated.');
     setSaving(true);
     try {
-      const payload = { ...t, ownerUid: user.uid };
+      const payload = {
+        ...t,
+        ownerUid: user.uid,
+        ...(company ? { companyId: company.id } : {}),
+        questions: (t.questions || []).map((q) => ({
+          id: q.id, text: q.text.trim(), ...(q.label ? { label: q.label } : {}),
+        })).filter((q) => q.text),
+      };
       if (templateId) {
         await updateTemplate(templateId, payload);
         return templateId;
@@ -217,7 +264,7 @@ export const TemplateEditor: React.FC = () => {
       const tid = await save();
       setMsg('Saved.');
       // Give new templates a stable, refreshable URL so they can be reopened.
-      if (wasNew) navigate(`/templates/${tid}`, { replace: true });
+      if (wasNew) navigate(`${base}/templates/${tid}`, { replace: true });
     } catch (e: any) {
       setMsg(e?.message || 'Save failed.');
     }
@@ -230,14 +277,19 @@ export const TemplateEditor: React.FC = () => {
       const tid = await save();
       // Reuse the existing token if already published, else mint a new one.
       const token = publishedToken || generateToken();
+      const cleanQuestions = (t.questions || [])
+        .map((q) => ({ id: q.id, text: q.text.trim(), ...(q.label ? { label: q.label } : {}) }))
+        .filter((q) => q.text);
       const pub: PublishedInterview = {
         token,
         templateId: tid,
         ownerUid: user.uid,
+        ...(company ? { companyId: company.id, companySlug: company.slug, companyName: company.name } : {}),
         title: t.title || t.role,
         role: t.role,
         interviewType: t.interviewType,
         seniority: t.interviewType === 'behavioral' ? undefined : t.seniority,
+        questions: cleanQuestions,
         allowedLanguages: t.allowedLanguages,
         candidateMayChooseLanguage: t.candidateMayChooseLanguage,
         defaultLanguage: t.defaultLanguage,
@@ -245,7 +297,8 @@ export const TemplateEditor: React.FC = () => {
         avatarEnabled: t.avatarEnabled,
         avatar: t.avatar,
         voice: t.voice,
-        systemInstructionBase: buildSystemInstruction(t),
+        systemInstructionBase: buildSystemInstruction({ ...t, questions: cleanQuestions }),
+        resumeWindowMin: Math.max(0, Math.min(15, t.resumeWindowMin ?? 3)),
         status: 'active',
         createdAt: Date.now(),
         expiresAt: null,
@@ -267,7 +320,7 @@ export const TemplateEditor: React.FC = () => {
   return (
     <div className="min-h-screen">
       <AppHeader
-        left={<><Link to="/" className="text-slate-400 hover:text-slate-600">←</Link><Logo /><span className="font-display font-bold tracking-tight">{isNew ? 'New interview' : 'Edit interview'}</span></>}
+        left={<><Link to={base || '/'} className="text-slate-400 hover:text-slate-600">←</Link><Logo /><span className="font-display font-bold tracking-tight">{isNew ? 'New interview' : 'Edit interview'}</span></>}
         right={<>
           {msg && <span className="text-sm text-slate-500 mr-1 hidden sm:block">{msg}</span>}
           <Button variant="secondary" size="sm" onClick={saveOnly} disabled={saving}>Save</Button>
@@ -332,15 +385,70 @@ export const TemplateEditor: React.FC = () => {
 
           {t.skills.length > 0 && (
             <div className="mt-4 space-y-2">
+              <div className="flex items-center gap-2 px-1 text-xs text-slate-400">
+                <span className="flex-1">Skill / criterion</span>
+                <span className="w-24 text-center">Weight</span>
+                <span className="w-6" />
+              </div>
               {t.skills.map((s, i) => (
-                <div key={s.id} className="flex items-center gap-2">
-                  <input className={`${input} flex-1`} value={s.name} onChange={(e) => updateSkill(i, { name: e.target.value })} placeholder="Skill name" />
-                  <input type="number" step="0.05" min="0" max="1" className={`${input} w-24`} value={s.weight} onChange={(e) => updateSkill(i, { weight: parseFloat(e.target.value) || 0 })} />
-                  <button onClick={() => removeSkill(i)} className="text-gray-400 hover:text-red-500 px-2">✕</button>
+                <div key={s.id} className="rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
+                  <div className="flex items-center gap-2">
+                    <input className={`${input} flex-1`} value={s.name} onChange={(e) => updateSkill(i, { name: e.target.value })} placeholder="Skill name" />
+                    <input type="number" step="0.05" min="0" max="1" className={`${input} w-24`} value={s.weight} onChange={(e) => updateSkill(i, { weight: parseFloat(e.target.value) || 0 })} title="Weight (0–1)" />
+                    <button onClick={() => removeSkill(i)} className="text-gray-400 hover:text-red-500 px-2">✕</button>
+                  </div>
+                  <input
+                    className={`${input} mt-2 text-sm`}
+                    value={s.description || ''}
+                    onChange={(e) => updateSkill(i, { description: e.target.value })}
+                    placeholder="What this criterion means / what a strong answer looks like (guides scoring)"
+                  />
                 </div>
               ))}
             </div>
           )}
+        </Section>
+
+        <Section
+          title="Scoring rubric"
+          hint="Optional. Define how the evaluator should grade instead of relying on a generic rating. Each skill above is scored 0–100 and combined by weight — use the descriptions to say what 'good' looks like, and add overall grading guidance (score-band definitions, must-haves, red flags) below. The evaluator follows this closely."
+        >
+          <textarea
+            className={`${input} h-36`}
+            value={t.scoringGuidance || ''}
+            onChange={(e) => set('scoringGuidance', e.target.value)}
+            placeholder={'e.g.\n• 85–100: Ships production systems independently; strong trade-off reasoning; cites concrete impact.\n• 70–84: Solid contributor; occasional guidance needed.\n• 55–69: Gaps in depth; struggles to justify decisions.\n• <55: Cannot explain past work.\nMust-have: hands-on experience with the core stack.\nRed flags: vague, unquantified answers; no ownership of outcomes.'}
+          />
+        </Section>
+
+        <Section title="Specific questions" hint="Optional. If you list questions here, the AI interviewer will make sure to cover each of them (adapting the phrasing as needed). Leave empty to let the AI drive from the skills and JD alone.">
+          {questions.length === 0 && (
+            <p className="text-sm text-slate-400 mb-2">No specific questions yet — the AI will structure the conversation on its own.</p>
+          )}
+          {questions.map((q, i) => (
+            <div key={q.id} className="flex items-start gap-2 mt-2">
+              <div className="mt-2 shrink-0 w-6 text-slate-400 text-sm font-semibold text-right">{i + 1}.</div>
+              <textarea
+                className={`${input} min-h-[3rem]`}
+                value={q.text}
+                onChange={(e) => updateQuestion(i, { text: e.target.value })}
+                placeholder="e.g. Tell me about a time you disagreed with a teammate and how you resolved it."
+              />
+              <button
+                type="button"
+                onClick={() => removeQuestion(i)}
+                className="mt-2 text-gray-400 hover:text-red-500 px-2"
+                aria-label="Remove question"
+              >✕</button>
+            </div>
+          ))}
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={addQuestion}
+              className="text-sm rounded-full border border-gray-300 dark:border-gray-700 px-3 py-2"
+            >+ Add question</button>
+          </div>
         </Section>
 
         <Section title="Format">
@@ -365,6 +473,25 @@ export const TemplateEditor: React.FC = () => {
             )}
             <div><label className={label}>Pass threshold (0–100)</label><input type="number" min="0" max="100" className={input} value={t.passThreshold} onChange={(e) => set('passThreshold', parseInt(e.target.value) || 0)} /></div>
             <div><label className={label}>Target length (minutes)</label><input type="number" min="3" max="90" className={input} value={t.targetDurationMin} onChange={(e) => set('targetDurationMin', parseInt(e.target.value) || 15)} /></div>
+            <div className="col-span-2">
+              <label className={label}>Rejoin window (minutes)</label>
+              <input
+                type="number"
+                min="0"
+                max="15"
+                className={input}
+                value={t.resumeWindowMin ?? 3}
+                onChange={(e) => {
+                  const v = Math.max(0, Math.min(15, parseInt(e.target.value)));
+                  set('resumeWindowMin', Number.isFinite(v) ? v : 3);
+                }}
+              />
+              <p className="text-xs text-slate-400 mt-1.5">
+                If the candidate loses their internet connection, they can reopen the link and pick
+                up right where they left off, as long as they return within this window. Set to
+                <b> 0</b> to disable resume. Default is 3 minutes.
+              </p>
+            </div>
           </div>
         </Section>
 
@@ -426,9 +553,19 @@ export const TemplateEditor: React.FC = () => {
             ))}
           </div>
           {t.avatar.kind === 'builtin' && (
-            <select className={input} value={t.avatar.avatarName} onChange={(e) => set('avatar', { kind: 'builtin', avatarName: e.target.value as (typeof BUILTIN_AVATARS)[number] })}>
-              {BUILTIN_AVATARS.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
+            <div>
+              <select
+                className={input}
+                value={t.avatar.avatarName}
+                onChange={(e) => set('avatar', { kind: 'builtin', avatarName: e.target.value as (typeof BUILTIN_AVATARS)[number] })}
+              >
+                {BUILTIN_AVATARS.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+              <p className="text-xs text-slate-400 mt-1.5">
+                Google's built-in Gemini Live avatars — the actual portrait is rendered by the Live
+                API when the interview runs. Ben is the default.
+              </p>
+            </div>
           )}
           {t.avatar.kind === 'custom' && (
             <div>
@@ -466,9 +603,17 @@ export const TemplateEditor: React.FC = () => {
             ))}
           </div>
           {t.voice.kind === 'prebuilt' && (
-            <select className={input} value={t.voice.voiceName} onChange={(e) => set('voice', { kind: 'prebuilt', voiceName: e.target.value as any })}>
-              {PREBUILT_VOICES.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
+            <div>
+              <div className="flex items-center gap-2">
+                <select className={`${input} flex-1`} value={t.voice.voiceName} onChange={(e) => set('voice', { kind: 'prebuilt', voiceName: e.target.value as any })}>
+                  {PREBUILT_VOICES.map((v) => <option key={v} value={v}>{v}</option>)}
+                </select>
+                <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={() => previewVoice((t.voice as { kind: 'prebuilt'; voiceName: string }).voiceName)}>
+                  ▶ Preview
+                </Button>
+              </div>
+              <p className="text-xs text-slate-400 mt-1.5">Preview plays a short sample of the selected voice.</p>
+            </div>
           )}
           {t.voice.kind === 'custom' && (
             <div>

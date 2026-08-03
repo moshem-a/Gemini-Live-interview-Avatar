@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { listTemplates, listSessions } from '../services/db';
+import {
+  listTemplates, listSessions, listCompanyTemplates, listCompanySessions, getCompanyBySlug,
+} from '../services/db';
 import { PRESETS, type Preset } from '../data/presets';
 import { Button, Card, Badge, AppHeader, Logo, GradientText, Spinner } from '../components/ui';
-import type { InterviewTemplate, Session } from '../types/interview';
+import type { InterviewTemplate, Session, Company } from '../types/interview';
 
 function candidateLink(token: string): string {
   return `${window.location.origin}/i/${token}`;
@@ -33,28 +35,48 @@ const StatCard: React.FC<{ label: string; value: React.ReactNode; icon: string }
 );
 
 export const Dashboard: React.FC = () => {
-  const { user, signOut, isSuperAdmin } = useAuth();
+  const { user, signOut, isSuperAdmin, company: authCompany } = useAuth();
+  const { slug: routeSlug } = useParams();
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<InterviewTemplate[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [scopeCompany, setScopeCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
 
+  const isCompanyScope = !!routeSlug;
+  const base = isCompanyScope ? `/c/${routeSlug}` : '';
+  const company = scopeCompany;
+
+  // Resolve the company: for a recruiter it's their own company; for a
+  // super-admin visiting /c/:slug we look it up by slug.
+  useEffect(() => {
+    if (!routeSlug) { setScopeCompany(null); return; }
+    if (authCompany && authCompany.slug === routeSlug) {
+      setScopeCompany(authCompany);
+      return;
+    }
+    getCompanyBySlug(routeSlug).then(setScopeCompany).catch(() => setScopeCompany(null));
+  }, [routeSlug, authCompany?.id]);
+
   const startFromPreset = (preset?: Preset) => {
     setShowPicker(false);
-    navigate('/templates/new', preset ? { state: { preset } } : undefined);
+    navigate(`${base}/templates/new`, preset ? { state: { preset } } : undefined);
   };
 
   useEffect(() => {
     if (!user) return;
+    if (isCompanyScope && !company) return; // wait for company lookup
     (async () => {
       try {
-        const [t, s] = await Promise.all([listTemplates(user.uid), listSessions(user.uid)]);
+        const [t, s] = isCompanyScope && company
+          ? await Promise.all([listCompanyTemplates(company.id), listCompanySessions(company.id)])
+          : await Promise.all([listTemplates(user.uid), listSessions(user.uid)]);
         setTemplates(t); setSessions(s);
       } catch (e) { console.error(e); } finally { setLoading(false); }
     })();
-  }, [user]);
+  }, [user, isCompanyScope, company?.id]);
 
   const titleFor = (templateId: string) => templates.find((t) => t.id === templateId)?.title || templates.find((t) => t.id === templateId)?.role || 'Interview';
 
@@ -73,7 +95,13 @@ export const Dashboard: React.FC = () => {
   return (
     <div className="min-h-screen">
       <AppHeader
-        left={<><Logo /><span className="font-display font-bold tracking-tight">Interview Studio</span></>}
+        left={<>
+          <Logo />
+          <span className="font-display font-bold tracking-tight">
+            {isCompanyScope && company ? company.name : 'Interview Studio'}
+          </span>
+          {isCompanyScope && company && <Badge tone="brand">/c/{company.slug}</Badge>}
+        </>}
         right={<>
           {isSuperAdmin && (
             <Link to="/admin" className="text-sm font-semibold rounded-full px-3 py-1.5 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/15 transition-colors">
@@ -89,8 +117,14 @@ export const Dashboard: React.FC = () => {
         {/* Hero */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 animate-fade-up">
           <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">Welcome back 👋</h1>
-            <p className="mt-1 text-slate-500 dark:text-slate-400">Design AI-avatar interviews and review candidates at a glance.</p>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight">
+              {isCompanyScope && company ? `${company.name} workspace` : 'Welcome back 👋'}
+            </h1>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">
+              {isCompanyScope
+                ? 'Set up interviews for your team, share the candidate link, and review results here.'
+                : 'Design AI-avatar interviews and review candidates at a glance.'}
+            </p>
           </div>
           <Button onClick={() => setShowPicker(true)} size="lg">+ New interview</Button>
         </div>
@@ -128,7 +162,7 @@ export const Dashboard: React.FC = () => {
                     <Badge tone="slate">{t.skills.length} skills</Badge>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button variant="secondary" size="sm" onClick={() => navigate(`/templates/${t.id}`)}>Edit</Button>
+                    <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/templates/${t.id}`)}>Edit</Button>
                     {t.publishedToken ? (
                       <Button variant="ghost" size="sm" onClick={() => copy(t.publishedToken!)}>
                         {copied === t.publishedToken ? '✓ Copied' : '🔗 Copy link'}
@@ -175,7 +209,7 @@ export const Dashboard: React.FC = () => {
                       <td className="px-5 py-3.5 text-slate-500 hidden sm:table-cell">{new Date(s.createdAt).toLocaleDateString()} {new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                       <td className="px-5 py-3.5 font-bold">{s.evaluation ? Math.round(s.evaluation.overallScore) : '—'}</td>
                       <td className="px-5 py-3.5"><RecBadge session={s} /></td>
-                      <td className="px-5 py-3.5 text-right"><Link to={`/sessions/${s.id}`} className="font-semibold text-brand-600 hover:text-brand-500">View →</Link></td>
+                      <td className="px-5 py-3.5 text-right"><Link to={`${base}/sessions/${s.id}`} className="font-semibold text-brand-600 hover:text-brand-500">View →</Link></td>
                     </tr>
                   ))}
                 </tbody>

@@ -183,9 +183,15 @@ function transcriptToText(transcript = []) {
 
 export async function evaluateSession(template, session) {
   const skills = template.skills || [];
+  const rubric = String(template.scoringGuidance || '').trim();
   const system =
     'You are an impartial senior hiring evaluator. Score the CANDIDATE strictly on evidence in ' +
     'the transcript — never invent. Calibrate expectations to the seniority and interview type. ' +
+    (rubric
+      ? 'A company-defined scoring rubric is provided below — apply it as the PRIMARY grading ' +
+        'standard (its score-band definitions, must-haves, and red flags) rather than a generic ' +
+        'rating; reflect it in each skill score and rationale. '
+      : '') +
     'For each skill, give a 0-100 score, a short rationale, and cite 1-3 candidate quotes WITH ' +
     'their offsetMs (copy the ms value from the transcript line you are quoting). Provide concise ' +
     'strengths, weaknesses, improvement areas, and 3-6 key-moment highlights with offsetMs. ' +
@@ -197,6 +203,7 @@ export async function evaluateSession(template, session) {
     (template.jobDescription ? `## Job description\n${template.jobDescription}\n\n` : '') +
     `## Skills to assess (use these exact skillId values)\n` +
     skills.map((s) => `- ${s.id} :: ${s.name}${s.description ? ` — ${s.description}` : ''} (weight ${s.weight})`).join('\n') +
+    (rubric ? `\n\n## Company scoring rubric (follow this closely)\n${rubric}` : '') +
     `\n\n## Transcript (offsets are ms from the start of the recording)\n${transcriptToText(session.transcript)}`;
 
   const out = await generateJson({ model: MODEL, system, user, schema: EVAL_SCHEMA, temperature: 0.2 });

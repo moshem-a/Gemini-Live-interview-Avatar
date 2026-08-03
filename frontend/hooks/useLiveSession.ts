@@ -96,6 +96,8 @@ export const useLiveSession = ({
   const avatarAudioStartPlayheadRef = useRef<number | null>(null);
   const avatarAudioStartPlayheadSystemTimeRef = useRef<number | null>(null);
   const latencyRef = useRef<number>(0);
+  // Guards the audio-ducked catch-up seek so we don't re-trigger it every frame.
+  const catchUpSeekingRef = useRef<boolean>(false);
 
   // Video Refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -401,8 +403,38 @@ export const useLiveSession = ({
           video.playbackRate = 1.0;
         } else {
           if (bufferAhead > 2.0) {
-            video.currentTime = bufferedEnd - 0.05;
-            video.playbackRate = 1.0;
+            // Jumping the playhead forward ~2s in a live MSE stream produces an
+            // audible pop/"bash" right as a sentence ends. Duck the shared
+            // output gain across the seek to mask the discontinuity, then ramp
+            // back. Guarded so it fires once per catch-up, not every frame.
+            if (!catchUpSeekingRef.current) {
+              catchUpSeekingRef.current = true;
+              const target = bufferedEnd - 0.05;
+              const g = outputNodeRef.current;
+              const actx = outputAudioContextRef.current;
+              if (g && actx) {
+                const t = actx.currentTime;
+                g.gain.cancelScheduledValues(t);
+                g.gain.setValueAtTime(g.gain.value, t);
+                g.gain.linearRampToValueAtTime(0.0001, t + 0.02);
+                setTimeout(() => {
+                  try { video.currentTime = target; video.playbackRate = 1.0; } catch { /* ignore */ }
+                  const g2 = outputNodeRef.current;
+                  const actx2 = outputAudioContextRef.current;
+                  if (g2 && actx2) {
+                    const t2 = actx2.currentTime;
+                    g2.gain.cancelScheduledValues(t2);
+                    g2.gain.setValueAtTime(g2.gain.value, t2);
+                    g2.gain.linearRampToValueAtTime(1.0, t2 + 0.06);
+                  }
+                  catchUpSeekingRef.current = false;
+                }, 25);
+              } else {
+                video.currentTime = target;
+                video.playbackRate = 1.0;
+                catchUpSeekingRef.current = false;
+              }
+            }
           } else if (bufferAhead > 0.4) {
             video.playbackRate = Math.min(1.2, 1.0 + bufferAhead * 2);
           } else {
@@ -460,9 +492,33 @@ export const useLiveSession = ({
   }, []);
 
   const stopScheduledAudio = useCallback(() => {
-    audioSourcesRef.current.forEach((s) => { try { s.stop(); } catch { /* ignore */ } });
+    const ctx = outputAudioContextRef.current;
+    const g = outputNodeRef.current;
+    const sources = Array.from(audioSourcesRef.current);
     audioSourcesRef.current.clear();
     nextAudioTimeRef.current = 0;
+    // Hard-stopping a buffer mid-waveform clicks. Duck the output gain to ~0
+    // over ~15ms, stop the sources under cover of silence, then restore the
+    // gain so the next turn's audio comes in cleanly.
+    if (ctx && g && sources.length) {
+      const t = ctx.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0.0001, t + 0.015);
+      setTimeout(() => {
+        sources.forEach((s) => { try { s.stop(); } catch { /* ignore */ } });
+        const g2 = outputNodeRef.current;
+        const ctx2 = outputAudioContextRef.current;
+        if (g2 && ctx2) {
+          const t2 = ctx2.currentTime;
+          g2.gain.cancelScheduledValues(t2);
+          g2.gain.setValueAtTime(0.0001, t2);
+          g2.gain.linearRampToValueAtTime(1.0, t2 + 0.02);
+        }
+      }, 20);
+    } else {
+      sources.forEach((s) => { try { s.stop(); } catch { /* ignore */ } });
+    }
   }, []);
 
   const disconnect = useCallback(() => {

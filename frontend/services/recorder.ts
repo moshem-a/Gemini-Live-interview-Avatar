@@ -1,7 +1,8 @@
 /**
  * CompositeRecorder — records a single WebM combining:
- *   - the avatar <video> (MSE-fed) as the main frame,
- *   - the candidate webcam as a picture-in-picture (optional),
+ *   - the avatar <video> (MSE-fed) in the top half,
+ *   - the candidate webcam in the bottom half (optional; if absent the avatar
+ *     fills the whole frame),
  *   - mixed audio (candidate mic + avatar output audio).
  *
  * It also owns the "recording clock": offsets for transcript entries and timed
@@ -123,25 +124,30 @@ export class CompositeRecorder {
     ctx.fillStyle = '#0a0a0a';
     ctx.fillRect(0, 0, width, height);
 
+    // Stacked 50/50 layout: interviewer (avatar) fills the top half, candidate
+    // fills the bottom half. This keeps the candidate at a size comparable to
+    // the interviewer so reviewers can actually see gaze/off-screen cues —
+    // versus the old tiny bottom-right picture-in-picture.
+    const cam = this.opts.candidateVideo;
+    const hasCam = !!(cam && cam.readyState >= 2 && cam.videoWidth > 0);
+    // When there's no candidate camera, let the avatar use the full frame.
+    const avatarH = hasCam ? Math.floor(height / 2) : height;
+
     const av = this.opts.avatarVideo;
     if (av && av.readyState >= 2 && av.videoWidth > 0) {
-      drawCover(ctx, av, av.videoWidth, av.videoHeight, 0, 0, width, height);
+      drawCover(ctx, av, av.videoWidth, av.videoHeight, 0, 0, width, avatarH);
     } else if (this.poster && this.posterLoaded) {
-      drawCover(ctx, this.poster, this.poster.naturalWidth, this.poster.naturalHeight, 0, 0, width, height);
+      drawCover(ctx, this.poster, this.poster.naturalWidth, this.poster.naturalHeight, 0, 0, width, avatarH);
     }
 
-    // Candidate picture-in-picture (bottom-right).
-    const cam = this.opts.candidateVideo;
-    if (cam && cam.readyState >= 2 && cam.videoWidth > 0) {
-      const pipW = Math.round(width * 0.3);
-      const pipH = Math.round(pipW * (cam.videoHeight / cam.videoWidth));
-      const margin = Math.round(width * 0.03);
-      const dx = width - pipW - margin;
-      const dy = height - pipH - margin;
+    if (hasCam) {
+      const camY = avatarH;
+      const camH = height - avatarH;
+      drawCover(ctx, cam!, cam!.videoWidth, cam!.videoHeight, 0, camY, width, camH);
+      // Thin divider between the two panes.
       ctx.save();
       ctx.fillStyle = '#000';
-      ctx.fillRect(dx - 2, dy - 2, pipW + 4, pipH + 4);
-      drawCover(ctx, cam, cam.videoWidth, cam.videoHeight, dx, dy, pipW, pipH);
+      ctx.fillRect(0, camY - 1, width, 2);
       ctx.restore();
     }
 

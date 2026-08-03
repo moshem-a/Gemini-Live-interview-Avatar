@@ -32,7 +32,7 @@ export function languageName(code: LanguageCode): string {
  * published interview as `systemInstructionBase`.
  */
 export function buildSystemInstruction(t: Pick<InterviewTemplate,
-  'role' | 'roleType' | 'interviewType' | 'seniority' | 'skills' |
+  'role' | 'roleType' | 'interviewType' | 'seniority' | 'skills' | 'questions' |
   'extraInstructions' | 'targetDurationMin'>): string {
   const lines: string[] = [];
 
@@ -75,6 +75,14 @@ export function buildSystemInstruction(t: Pick<InterviewTemplate,
     lines.push(
       `Over the course of the interview, assess the candidate on these competencies, weaving ` +
       `questions to cover each: ${t.skills.map((s) => s.name).join(', ')}.`,
+    );
+  }
+
+  if (t.questions && t.questions.length) {
+    lines.push(
+      `Required questions — cover EACH of the following during the interview, in an order that ` +
+      `feels natural (paraphrase as needed but preserve intent). Ask follow-ups as appropriate.\n` +
+      t.questions.map((q, i) => `${i + 1}. ${q.text}`).join('\n'),
     );
   }
 

@@ -34,6 +34,28 @@ service firebase.storage {
       allow read, update, delete: if false;
     }
 
+    // Resume segment: when a candidate rejoins after a disconnect, the fresh
+    // MediaRecorder writes to a `.../r{N}/` subprefix so its parts don't
+    // collide with the abandoned parts from the previous connection.
+    match /recordings/{interviewId}/{sessionId}/{resumeDir}/{partFile} {
+      allow create: if isSignedIn()
+                    && resumeDir.matches('r[0-9]{1,3}')
+                    && partFile.matches('part-[0-9]{4}\\.webm')
+                    && request.resource.size < 50 * 1024 * 1024
+                    && request.resource.contentType.matches('video/.*');
+      allow read, update, delete: if false;
+    }
+
+    // Fraud probe uploaded by the candidate at end of interview. One JSON
+    // blob with a small collection of downscaled webcam thumbnails + audio
+    // VAD events. Backend reads it during finalize and produces FraudReport.
+    match /fraud/{interviewId}/{sessionId}/probe.json {
+      allow create: if isSignedIn()
+                    && request.resource.size < 8 * 1024 * 1024
+                    && request.resource.contentType.matches('application/json.*');
+      allow read, update, delete: if false;
+    }
+
     // Default avatar/voice assets ship as static files under /defaults in the
     // app build, so they are not stored here. Nothing else is publicly readable.
   }

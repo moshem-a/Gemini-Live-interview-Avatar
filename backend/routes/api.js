@@ -11,6 +11,7 @@ import { getAdmin, getDb, getBucket, verifyIdToken } from '../lib/firebaseAdmin.
 import { extractSkills, evaluateSession, generateTemplateFromTitle } from '../services/evaluation.js';
 import { generateAvatarImage } from '../services/vertexImage.js';
 import { composeSessionRecording } from '../services/composeRecording.js';
+import { analyzeSessionFraud } from '../services/fraudAnalysis.js';
 
 export const apiRouter = express.Router();
 
@@ -125,6 +126,9 @@ export async function runFinalizeSession(sessionId, actorUid) {
         const result = await composeSessionRecording({
           interviewToken: session.token,
           sessionId,
+          // Prefer the client-supplied prefix so we compose the CURRENT
+          // segment when the candidate rejoined after a disconnect.
+          partPathPrefix: rec.partPathPrefix || undefined,
           durationMs: rec.durationMs || 0,
         });
         await sessionRef.update({
@@ -149,7 +153,23 @@ export async function runFinalizeSession(sessionId, actorUid) {
     if (!Array.isArray(session.transcript) || session.transcript.length < 2) {
       evaluation.flags = [...(evaluation.flags || []), 'Interview ended early — evaluation may be unreliable.'];
     }
-    await sessionRef.update({ evaluation, status: 'evaluated' });
+
+    // Fraud / integrity analysis — best-effort. This is an experimental POC
+    // module and MUST NOT block evaluation. Any error is swallowed and the
+    // interview still evaluates normally.
+    let fraudReport = null;
+    if (session.fraudProbePath) {
+      try {
+        const res = await analyzeSessionFraud({ session, template });
+        fraudReport = res.fraudReport;
+      } catch (fraudErr) {
+        console.warn('[finalize] fraud analysis failed:', fraudErr?.message || fraudErr);
+      }
+    }
+
+    const update = { evaluation, status: 'evaluated' };
+    if (fraudReport) update.fraudReport = fraudReport;
+    await sessionRef.update(update);
     return { status: 'evaluated' };
   } catch (err) {
     try { await sessionRef.update({ status: 'error' }); } catch { /* ignore */ }
@@ -225,11 +245,21 @@ apiRouter.post(
       }
 
       // Optimistically merge last-known state (Admin SDK bypasses client rules).
-      const update = { status: 'awaiting_finalize' };
-      if (Array.isArray(transcript) && transcript.length) update.transcript = transcript;
+      // If the periodic writeProgress already stored a longer transcript
+      // (e.g. resumed sessions have prior turns loaded), keep it — the beacon
+      // body is truncated to fit into sendBeacon's ~64 KB budget.
+      const update = { status: 'awaiting_finalize', lastActiveAt: Date.now() };
+      if (Array.isArray(transcript) && transcript.length) {
+        const existing = Array.isArray(session.transcript) ? session.transcript : [];
+        if (transcript.length >= existing.length) update.transcript = transcript;
+      }
       if (typeof parts === 'number' && parts >= 0) {
+        // Prefer the client's already-stamped partPathPrefix (which knows
+        // about resume subprefixes). Fall back to the default location.
+        const preserved = session.recording?.partPathPrefix
+          || `recordings/${session.token}/${sessionId}/`;
         update['recording.parts'] = parts;
-        update['recording.partPathPrefix'] = `recordings/${session.token}/${sessionId}/`;
+        update['recording.partPathPrefix'] = preserved;
         update['recording.format'] = 'chunked';
       }
       await sessionRef.update(update);
