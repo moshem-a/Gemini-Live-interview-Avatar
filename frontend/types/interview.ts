@@ -51,6 +51,11 @@ export interface Company {
   name: string;
   /** URL-safe slug used in `/c/{slug}` for the recruiter dashboard. */
   slug: string;
+  /**
+   * Tokenized Storage download URL (capability link) for the company logo,
+   * shown to candidates on the interview landing page. Optional.
+   */
+  logoUrl?: string;
   /** Contact recruiter emails allowed to log in as company admins (1 or 2). */
   recruiterEmails: string[];
   status: 'active' | 'disabled';
@@ -174,6 +179,8 @@ export interface PublishedInterview {
   companyId?: string;
   companySlug?: string;
   companyName?: string;
+  /** Denormalized company logo (capability URL) so anonymous candidates can render it. */
+  companyLogoUrl?: string;
   title: string;
   role: string;
   interviewType: InterviewType;

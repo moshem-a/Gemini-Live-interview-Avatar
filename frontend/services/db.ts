@@ -4,7 +4,7 @@
  * only AI evaluation and signed URLs go through the backend.
  */
 import {
-  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField,
   query, where, orderBy, serverTimestamp, addDoc,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -90,6 +90,7 @@ export async function createCompany(input: {
   slug: string;
   recruiterEmails: string[];
   createdBy: string;
+  logoUrl?: string;
 }): Promise<Company> {
   const slug = slugify(input.slug || input.name);
   if (!slug) throw new Error('A URL-safe slug is required.');
@@ -101,6 +102,7 @@ export async function createCompany(input: {
     slug,
     recruiterEmails: (input.recruiterEmails || [])
       .map(normalizeEmail).filter(Boolean).slice(0, 5),
+    ...(input.logoUrl ? { logoUrl: input.logoUrl } : {}),
     status: 'active',
     createdAt: Date.now(),
     createdBy: input.createdBy,
@@ -113,6 +115,10 @@ export async function updateCompany(companyId: string, patch: Partial<Omit<Compa
   const clean: Record<string, unknown> = { ...patch };
   if (patch.recruiterEmails) {
     clean.recruiterEmails = patch.recruiterEmails.map(normalizeEmail).filter(Boolean).slice(0, 5);
+  }
+  // An empty logoUrl means "remove the logo"; Firestore can't store undefined.
+  if ('logoUrl' in patch) {
+    clean.logoUrl = patch.logoUrl ? patch.logoUrl : deleteField();
   }
   if (patch.slug) {
     const s = slugify(patch.slug);

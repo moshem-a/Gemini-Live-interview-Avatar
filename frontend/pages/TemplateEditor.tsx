@@ -285,6 +285,7 @@ export const TemplateEditor: React.FC = () => {
         templateId: tid,
         ownerUid: user.uid,
         ...(company ? { companyId: company.id, companySlug: company.slug, companyName: company.name } : {}),
+        ...(company?.logoUrl ? { companyLogoUrl: company.logoUrl } : {}),
         title: t.title || t.role,
         role: t.role,
         interviewType: t.interviewType,

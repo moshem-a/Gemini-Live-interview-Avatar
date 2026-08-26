@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import {
   listCompanies, createCompany, updateCompany, deleteCompany, slugify, isReservedSlug,
 } from '../services/db';
+import { uploadAsset } from '../services/storageUpload';
 import { Button, Card, Badge, AppHeader, Logo, Spinner, inputCls, labelCls } from '../components/ui';
 import type { Company } from '../types/interview';
 
@@ -13,11 +14,14 @@ interface DraftCompany {
   id?: string;
   name: string;
   slug: string;
+  logoUrl?: string;
   recruiterEmails: string[];
   status: 'active' | 'disabled';
 }
 
-const EMPTY_DRAFT: DraftCompany = { name: '', slug: '', recruiterEmails: ['', ''], status: 'active' };
+const EMPTY_DRAFT: DraftCompany = { name: '', slug: '', logoUrl: undefined, recruiterEmails: ['', ''], status: 'active' };
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 export const Companies: React.FC = () => {
   const { user, isSuperAdmin } = useAuth();
@@ -28,6 +32,7 @@ export const Companies: React.FC = () => {
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<DraftCompany | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   useEffect(() => { if (!isSuperAdmin) navigate('/', { replace: true }); }, [isSuperAdmin, navigate]);
 
@@ -41,11 +46,26 @@ export const Companies: React.FC = () => {
 
   const startNew = () => setEditing({ ...EMPTY_DRAFT });
   const startEdit = (c: Company) => setEditing({
-    id: c.id, name: c.name, slug: c.slug,
+    id: c.id, name: c.name, slug: c.slug, logoUrl: c.logoUrl,
     recruiterEmails: [...c.recruiterEmails, '', ''].slice(0, 2),
     status: c.status,
   });
   const cancelEdit = () => setEditing(null);
+
+  const onLogoUpload = async (file: File) => {
+    if (!editing || !user) return;
+    if (!file.type.startsWith('image/')) { setErr('Logo must be an image file.'); return; }
+    if (file.size > MAX_LOGO_BYTES) { setErr('Logo must be under 2 MB.'); return; }
+    setUploadingLogo(true); setErr(null);
+    try {
+      const { url } = await uploadAsset(user.uid, 'logos', file);
+      setEditing((d) => (d ? { ...d, logoUrl: url } : d));
+    } catch (e: any) {
+      setErr(e?.message || 'Logo upload failed.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
 
   const validation = useMemo(() => {
     if (!editing) return { ok: false, error: '' };
@@ -72,6 +92,7 @@ export const Companies: React.FC = () => {
         await updateCompany(editing.id, {
           name: editing.name.trim(),
           slug: slugify(editing.slug || editing.name),
+          logoUrl: editing.logoUrl || '',
           recruiterEmails: emails,
           status: editing.status,
         });
@@ -81,6 +102,7 @@ export const Companies: React.FC = () => {
           slug: slugify(editing.slug || editing.name),
           recruiterEmails: emails,
           createdBy: user.uid,
+          logoUrl: editing.logoUrl || undefined,
         });
       }
       await load();
@@ -133,7 +155,11 @@ export const Companies: React.FC = () => {
           <div className="grid gap-3">
             {companies.map((c) => (
               <Card key={c.id} className="p-4 flex flex-wrap items-center gap-4 justify-between">
-                <div className="min-w-0">
+                <div className="min-w-0 flex items-center gap-3">
+                  {c.logoUrl && (
+                    <img src={c.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-contain ring-1 ring-black/5 bg-white" />
+                  )}
+                  <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-base">{c.name}</span>
                     <Badge tone={c.status === 'active' ? 'green' : 'slate'}>{c.status}</Badge>
@@ -143,6 +169,7 @@ export const Companies: React.FC = () => {
                     Recruiters: {c.recruiterEmails.length === 0
                       ? <span className="italic">none</span>
                       : c.recruiterEmails.join(', ')}
+                  </div>
                   </div>
                 </div>
                 <div className="flex gap-2 shrink-0">
@@ -187,6 +214,38 @@ export const Companies: React.FC = () => {
                   />
                 </div>
               </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Company logo</label>
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 grid place-items-center overflow-hidden">
+                  {editing.logoUrl
+                    ? <img src={editing.logoUrl} alt="Company logo" className="h-full w-full object-contain" />
+                    : <span className="text-2xl">🏢</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-2 text-sm font-semibold rounded-lg px-3.5 py-1.5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer">
+                    {uploadingLogo ? <Spinner className="h-4 w-4" /> : null}
+                    {uploadingLogo ? 'Uploading…' : editing.logoUrl ? 'Replace logo' : 'Upload logo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploadingLogo}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) onLogoUpload(f); e.target.value = ''; }}
+                    />
+                  </label>
+                  {editing.logoUrl && (
+                    <Button variant="ghost" size="sm" disabled={uploadingLogo} onClick={() => setEditing({ ...editing, logoUrl: undefined })}>
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs text-slate-400 mt-1.5">
+                Shown to candidates on the interview sign-up page. PNG/SVG/JPG, up to 2 MB.
+              </p>
             </div>
 
             <div>

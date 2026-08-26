@@ -12,7 +12,7 @@ import { storage } from '../lib/firebase';
  */
 export async function uploadAsset(
   uid: string,
-  kind: 'avatars' | 'voices',
+  kind: 'avatars' | 'voices' | 'logos',
   file: File,
 ): Promise<{ url: string; mimeType: string }> {
   if (!storage) throw new Error('Storage not configured.');
@@ -22,7 +22,8 @@ export async function uploadAsset(
   const r = ref(storage, storagePath);
   await uploadBytes(r, file, { contentType: file.type || undefined });
   const url = await getDownloadURL(r);
-  return { url, mimeType: file.type || (kind === 'avatars' ? 'image/png' : 'audio/wav') };
+  const fallbackMime = kind === 'voices' ? 'audio/wav' : 'image/png';
+  return { url, mimeType: file.type || fallbackMime };
 }
 
 /** Upload a generated avatar (base64) and return a tokenized download URL. */

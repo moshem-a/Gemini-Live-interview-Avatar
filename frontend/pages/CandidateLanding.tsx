@@ -159,6 +159,14 @@ export const CandidateLanding: React.FC = () => {
       <div className="pointer-events-none absolute -top-32 -left-20 h-96 w-96 rounded-full bg-brand-500/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -right-20 h-96 w-96 rounded-full bg-violet-500/15 blur-3xl" />
 
+      {interview.companyLogoUrl && (
+        <img
+          src={interview.companyLogoUrl}
+          alt={interview.companyName ? `${interview.companyName} logo` : 'Company logo'}
+          className="absolute top-5 left-5 z-20 h-10 sm:h-12 w-auto max-w-[180px] object-contain"
+        />
+      )}
+
       <Card className="relative grid w-full max-w-3xl overflow-hidden md:grid-cols-2 animate-fade-up">
         {/* Visual side */}
         <div className="relative hidden md:block">
