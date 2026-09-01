@@ -24,6 +24,36 @@ async function requireUser(req, res) {
   return decoded;
 }
 
+// Keep in sync with SUPER_ADMIN_EMAILS (frontend) / isSuperAdmin() (firestore.rules).
+const SUPER_ADMIN_EMAILS = [
+  'admin@moshem.altostrat.com',
+  'moshem@google.com',
+];
+
+function isSuperAdmin(user) {
+  return !!user?.email && SUPER_ADMIN_EMAILS.includes(user.email);
+}
+
+/**
+ * Mirror the firestore.rules access model for a session: the requesting user may
+ * access it if they are a super-admin, the session owner, or an approved
+ * recruiter of the same company (co-viewing within a tenant).
+ */
+async function canAccessSession(user, session) {
+  if (isSuperAdmin(user)) return true;
+  if (session.ownerUid === user.uid) return true;
+  if (session.companyId) {
+    try {
+      const userSnap = await getDb().collection('users').doc(user.uid).get();
+      const u = userSnap.exists ? userSnap.data() : null;
+      if (u && u.status === 'approved' && u.companyId === session.companyId) return true;
+    } catch (e) {
+      console.error('[api] canAccessSession user lookup failed:', e?.message || e);
+    }
+  }
+  return false;
+}
+
 // JD -> skills (interviewer only; reject anonymous).
 apiRouter.post('/templates/parse-jd', async (req, res) => {
   const user = await requireUser(req, res);
@@ -287,7 +317,7 @@ apiRouter.post('/recordings/:id/url', async (req, res) => {
     const snap = await db.collection('sessions').doc(req.params.id).get();
     if (!snap.exists) return res.status(404).json({ error: 'Session not found.' });
     const session = snap.data();
-    if (session.ownerUid !== user.uid) return res.status(403).json({ error: 'Forbidden.' });
+    if (!(await canAccessSession(user, session))) return res.status(403).json({ error: 'Forbidden.' });
     if (!session.recording?.storagePath) return res.status(404).json({ error: 'No recording.' });
 
     const [url] = await getBucket().file(session.recording.storagePath).getSignedUrl({
