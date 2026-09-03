@@ -846,6 +846,7 @@ export const useLiveSession = ({
           systemInstruction: liveConfig.systemInstruction,
           inputAudioTranscription: liveConfig.inputAudioTranscription,
           outputAudioTranscription: liveConfig.outputAudioTranscription,
+          realtimeInputConfig: liveConfig.realtimeInputConfig,
         } as any,
       });
 

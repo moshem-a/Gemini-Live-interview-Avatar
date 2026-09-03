@@ -12,6 +12,27 @@ import type {
 
 export const LIVE_AVATAR_MODEL = 'gemini-3.1-flash-live-preview-04-2026';
 
+/**
+ * Turn-taking / voice-activity-detection tuning.
+ *
+ * The Live API's default automatic VAD ends the candidate's turn after a short
+ * pause, which makes the interviewer talk over people who are just thinking
+ * mid-answer. We make end-of-speech detection more patient so the model waits
+ * for a genuine, sustained pause before it responds.
+ *
+ * - silenceDurationMs: how long the candidate must be silent before the turn is
+ *   considered over. Larger = fewer interruptions (at the cost of a slightly
+ *   longer beat before the interviewer replies).
+ * - endOfSpeechSensitivity LOW: the detector "ends speech less often".
+ * - startOfSpeechSensitivity LOW: brief breaths/fillers don't register as a new
+ *   turn, so the interviewer isn't nudged to cut in.
+ * - prefixPaddingMs: a bit of speech required before start-of-speech commits.
+ *
+ * Env-overridable at build time via VITE_VAD_SILENCE_MS for quick tuning.
+ */
+const VAD_SILENCE_MS = Number((import.meta as any).env?.VITE_VAD_SILENCE_MS) || 1200;
+const VAD_PREFIX_PADDING_MS = 300;
+
 /** Human-readable language names for common BCP-47 codes (for the prompt). */
 export const LANGUAGE_NAMES: Record<string, string> = {
   'en-US': 'English', 'en-GB': 'English (UK)',
@@ -90,6 +111,9 @@ export function buildSystemInstruction(t: Pick<InterviewTemplate,
     `Conduct guidelines:\n` +
     `- Open by briefly introducing yourself as the interviewer and putting the candidate at ease.\n` +
     `- Ask ONE question at a time. Listen, then ask natural follow-ups before moving on.\n` +
+    `- NEVER talk over or interrupt the candidate. Let them fully finish their thought. If they ` +
+    `pause to think mid-answer, stay silent and give them a few seconds — only respond once it is ` +
+    `clear they have finished. It is better to wait a moment too long than to cut them off.\n` +
     `- Keep your turns concise and conversational; let the candidate do most of the talking.\n` +
     `- Stay warm but professional and neutral. Do NOT reveal any scores, judgments, or feedback.\n` +
     `- If the candidate asks how they did or about results, say the team will review and follow up.\n` +
@@ -175,6 +199,8 @@ export interface LiveConfig {
   speechConfig: Record<string, unknown>;
   inputAudioTranscription: Record<string, never>;
   outputAudioTranscription: Record<string, never>;
+  /** Turn-taking / VAD tuning so the interviewer doesn't talk over the candidate. */
+  realtimeInputConfig: Record<string, unknown>;
 }
 
 /**
@@ -206,6 +232,16 @@ export function buildLiveConfig(
     speechConfig: { languageCode: chosenLanguage, voiceConfig },
     inputAudioTranscription: {},
     outputAudioTranscription: {},
+    // Wait for a real, sustained pause before ending the candidate's turn so the
+    // interviewer stops cutting people off mid-sentence.
+    realtimeInputConfig: {
+      automaticActivityDetection: {
+        startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+        endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+        prefixPaddingMs: VAD_PREFIX_PADDING_MS,
+        silenceDurationMs: VAD_SILENCE_MS,
+      },
+    },
   };
 
   if (!audioOnly) {
