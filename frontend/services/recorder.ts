@@ -196,9 +196,11 @@ export class CompositeRecorder {
 
     this.startTime = performance.now();
     this.stopped = false;
-    // 10 s timeslices — halves upload load vs 5 s while keeping the worst-case
-    // data-loss window (last unuploaded chunk) small if the tab closes.
-    this.recorder.start(10_000);
+    // 5 s timeslices — parts stream to Cloud Storage as the interview runs, so a
+    // crash/abrupt close loses at most the last ~5 s rather than a big tail.
+    // This is the "parallel save" that lets a stopped interview keep its record
+    // and be resumed from where it left off.
+    this.recorder.start(5_000);
     this.drawFrame();
   }
 

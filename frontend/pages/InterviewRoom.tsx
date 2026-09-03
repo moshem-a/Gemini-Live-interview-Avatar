@@ -460,16 +460,30 @@ export const InterviewRoom: React.FC = () => {
   useEffect(() => () => { try { disconnect(); } catch { /* ignore */ } }, [disconnect]);
 
   /**
-   * Tab-close safety net. If the candidate closes the tab before hitting
-   * "End interview", we fire a small sendBeacon to /kickoff-finalize so the
-   * server composes whatever parts made it to Cloud Storage and runs the
-   * evaluation. `pagehide` fires more reliably than `beforeunload` on
-   * mobile/Chrome; `visibilitychange → hidden` is a backup.
+   * Tab-lifecycle safety net.
    *
-   * The handler is idempotent (`finalizingKickedOffRef`).
+   * A HIDDEN tab (tab switch, minimize, screen lock, permission prompt,
+   * mobile app-switch, bfcache) is NOT the end of the interview. Hiding must
+   * therefore only persist a checkpoint — flush the current recorder buffer so
+   * the latest chunk uploads, and force a progress write — WITHOUT stopping the
+   * recorder and WITHOUT marking the session for finalize. Doing otherwise (the
+   * old behaviour) truncated the recording the first time the candidate glanced
+   * away and left the "End interview" button dead (the finalize guard was set).
+   *
+   * Only a genuine page-unload (`pagehide` that is not going into bfcache) fires
+   * the finalize beacon so the server composes whatever parts reached Cloud
+   * Storage and runs the evaluation. The finalize path stays idempotent
+   * (`finalizingKickedOffRef`).
    */
   useEffect(() => {
     if (phase !== 'live') return;
+
+    // Keep the recording alive; just save what we have so far so a later crash
+    // loses at most one in-flight chunk. Runs in parallel with the interview.
+    const persistCheckpoint = () => {
+      try { recorderRef.current?.flushRequestData(); } catch { /* ignore */ }
+      writeProgress(true).catch(() => { /* best-effort */ });
+    };
 
     const fireBeacon = () => {
       if (finalizingKickedOffRef.current) return;
@@ -500,15 +514,22 @@ export const InterviewRoom: React.FC = () => {
       }
     };
 
-    const onPageHide = () => fireBeacon();
-    const onVisibility = () => { if (document.visibilityState === 'hidden') fireBeacon(); };
+    const onPageHide = (e: PageTransitionEvent) => {
+      // Going into bfcache (e.g. mobile app-switch) — the page can come back,
+      // so treat it like a hide, not a close.
+      if (e.persisted) { persistCheckpoint(); return; }
+      fireBeacon();
+    };
+    // Hidden ≠ closed: never finalize or stop the recorder here.
+    const onVisibility = () => { if (document.visibilityState === 'hidden') persistCheckpoint(); };
+
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [phase]);
+  }, [phase, writeProgress]);
 
   const isLoading = isConnecting || isWaitingForVideo;
 
