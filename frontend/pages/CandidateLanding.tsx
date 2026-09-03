@@ -123,7 +123,7 @@ export const CandidateLanding: React.FC = () => {
     // Clear any stale resume record when starting fresh.
     clearResumeMemo(token);
     navigate(`/i/${token}/room`, {
-      state: { language, name: name.trim(), email: email.trim().toLowerCase() },
+      state: { language, name: name.trim(), email: email.trim().toLowerCase(), noAvatar },
     });
   };
 
@@ -138,6 +138,7 @@ export const CandidateLanding: React.FC = () => {
         name: resumable.memo.candidateName,
         email: resumable.memo.candidateEmail,
         resumeSessionId: resumable.memo.sessionId,
+        noAvatar,
       },
     });
   };

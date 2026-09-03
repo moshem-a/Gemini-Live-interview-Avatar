@@ -63,9 +63,13 @@ export const InterviewRoom: React.FC = () => {
   const { ensureAnonymous } = useAuth();
 
   const navState = (location.state as {
-    language?: string; name?: string; email?: string; resumeSessionId?: string;
+    language?: string; name?: string; email?: string; resumeSessionId?: string; noAvatar?: boolean;
   } | null);
   const chosenLanguage = navState?.language;
+  // Hint carried from the landing page so we know it's a bubble interview before
+  // the full interview config finishes loading — avoids flashing the default
+  // avatar image during the "preparing" phase.
+  const noAvatarHint = !!navState?.noAvatar;
   const candidateName = navState?.name?.trim() || '';
   const candidateEmail = navState?.email?.trim().toLowerCase() || '';
   const resumeSessionId = navState?.resumeSessionId || '';
@@ -133,14 +137,16 @@ export const InterviewRoom: React.FC = () => {
 
   // No-avatar "bubble" mode: candidate sees an animated audio bubble instead of
   // any avatar image/video.
-  const noAvatar = interview?.avatar?.kind === 'none';
+  // Once the interview loads its config is authoritative; before that we fall
+  // back to the landing-page hint so bubble mode is shown from the first frame.
+  const noAvatar = interview ? interview.avatar?.kind === 'none' : noAvatarHint;
   // In bubble mode the composite recording has no face to show, so we use a
   // neutral bubble poster (a stranger's photo would be misleading).
   const poster = useMemo(() => {
-    if (!interview) return '/defaults/avatar.jpg';
+    if (!interview) return noAvatarHint ? BUBBLE_POSTER : '/defaults/avatar.jpg';
     if (interview.avatar?.kind === 'none') return BUBBLE_POSTER;
     return avatarPosterSrc(interview.avatar);
-  }, [interview]);
+  }, [interview, noAvatarHint]);
 
   // Mirror chatHistory into a ref so unload/beacon handlers see the latest.
   useEffect(() => { chatHistoryRef.current = chatHistory; }, [chatHistory]);
