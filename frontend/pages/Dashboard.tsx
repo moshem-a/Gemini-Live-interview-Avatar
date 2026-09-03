@@ -153,7 +153,7 @@ export const Dashboard: React.FC = () => {
                 <Card key={t.id} className="group p-5 hover:-translate-y-0.5 hover:shadow-glow transition-all">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold tracking-tight">{t.title || t.role}</h3>
-                    <Badge tone="brand">{t.avatarEnabled === false ? '🎙️' : '🎥'}</Badge>
+                    <Badge tone="brand">{t.avatar?.kind === 'none' ? '🫧' : t.avatarEnabled === false ? '🎙️' : '🎥'}</Badge>
                   </div>
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{t.role}{t.roleType ? ` · ${t.roleType}` : ''}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">

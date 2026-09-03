@@ -39,6 +39,17 @@ function buildResumeKickoff(prior: TranscriptEntry[], candidateName: string): st
   );
 }
 
+/** Neutral poster (brand gradient bubble on a dark field) used for the composite
+ *  recording when the interview runs in no-avatar "bubble" mode. */
+const BUBBLE_POSTER = `data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='720' height='1280'>" +
+  "<defs><radialGradient id='b' cx='50%' cy='42%' r='60%'>" +
+  "<stop offset='0%' stop-color='#818cf8'/><stop offset='100%' stop-color='#4f46e5'/>" +
+  "</radialGradient></defs>" +
+  "<rect width='720' height='1280' fill='#0b0f1a'/>" +
+  "<circle cx='360' cy='540' r='150' fill='url(#b)'/></svg>"
+)}`;
+
 const DEFAULT_KICKOFF =
   'The candidate has just joined and is ready. Greet them warmly, briefly introduce ' +
   'yourself as the interviewer, and ask your first question now.';
@@ -120,7 +131,16 @@ export const InterviewRoom: React.FC = () => {
     kickoffMessage,
   });
 
-  const poster = useMemo(() => (interview ? avatarPosterSrc(interview.avatar) : '/defaults/avatar.jpg'), [interview]);
+  // No-avatar "bubble" mode: candidate sees an animated audio bubble instead of
+  // any avatar image/video.
+  const noAvatar = interview?.avatar?.kind === 'none';
+  // In bubble mode the composite recording has no face to show, so we use a
+  // neutral bubble poster (a stranger's photo would be misleading).
+  const poster = useMemo(() => {
+    if (!interview) return '/defaults/avatar.jpg';
+    if (interview.avatar?.kind === 'none') return BUBBLE_POSTER;
+    return avatarPosterSrc(interview.avatar);
+  }, [interview]);
 
   // Mirror chatHistory into a ref so unload/beacon handlers see the latest.
   useEffect(() => { chatHistoryRef.current = chatHistory; }, [chatHistory]);
@@ -511,6 +531,7 @@ export const InterviewRoom: React.FC = () => {
           avatarSrc={poster}
           statusLabel={phase === 'ready' ? 'Ready when you are' : 'Listening…'}
           speaking={agentTalking}
+          bubble={noAvatar}
         />
 
         {phase === 'live' && (
@@ -536,9 +557,13 @@ export const InterviewRoom: React.FC = () => {
       {phase === 'ready' && (
         <Overlay>
           <div className="text-center max-w-sm">
-            <div className="mx-auto mb-4 h-14 w-14 rounded-2xl overflow-hidden ring-1 ring-black/5 shadow-glow animate-float">
-              <img src={poster} alt="" className="w-full h-full object-cover" />
-            </div>
+            {noAvatar ? (
+              <div className="mx-auto mb-4 h-14 w-14 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 shadow-glow animate-float" />
+            ) : (
+              <div className="mx-auto mb-4 h-14 w-14 rounded-2xl overflow-hidden ring-1 ring-black/5 shadow-glow animate-float">
+                <img src={poster} alt="" className="w-full h-full object-cover" />
+              </div>
+            )}
             <h2 className="font-display text-2xl font-extrabold tracking-tight mb-2">You're all set</h2>
             <p className="text-slate-500 dark:text-slate-400 mb-6">
               When you click start, the interviewer will greet you and begin. Speak naturally — answer

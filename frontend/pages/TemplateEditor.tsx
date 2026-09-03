@@ -528,22 +528,29 @@ export const TemplateEditor: React.FC = () => {
 
         <Section title="Interview mode">
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => set('avatarEnabled', true)}
+            <button onClick={() => { set('avatarEnabled', true); if (t.avatar.kind === 'none') set('avatar', { kind: 'builtin', avatarName: 'Ben' }); }}
               className={`text-sm rounded-full px-4 py-1.5 border ${t.avatarEnabled ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 dark:border-gray-700'}`}>
               🎥 Video avatar
             </button>
-            <button onClick={() => set('avatarEnabled', false)}
-              className={`text-sm rounded-full px-4 py-1.5 border ${!t.avatarEnabled ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 dark:border-gray-700'}`}>
+            <button onClick={() => { set('avatarEnabled', false); if (t.avatar.kind === 'none') set('avatar', { kind: 'default' }); }}
+              className={`text-sm rounded-full px-4 py-1.5 border ${!t.avatarEnabled && t.avatar.kind !== 'none' ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 dark:border-gray-700'}`}>
               🎙️ Voice only
+            </button>
+            <button onClick={() => { set('avatarEnabled', false); set('avatar', { kind: 'none' }); }}
+              className={`text-sm rounded-full px-4 py-1.5 border ${t.avatar.kind === 'none' ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 dark:border-gray-700'}`}>
+              🫧 No avatar (bubble)
             </button>
           </div>
           <p className="text-xs text-gray-400 mt-2">
-            {t.avatarEnabled
-              ? 'The interviewer appears as an animated talking avatar (video).'
-              : 'Voice-only: the candidate hears the interviewer and sees a still image (lower latency and cost).'}
+            {t.avatar.kind === 'none'
+              ? 'No avatar: the candidate sees an animated bubble that pulses while the interviewer speaks (voice-only, lowest cost).'
+              : t.avatarEnabled
+                ? 'The interviewer appears as an animated talking avatar (video).'
+                : 'Voice-only: the candidate hears the interviewer and sees a still image (lower latency and cost).'}
           </p>
         </Section>
 
+        {t.avatar.kind !== 'none' && (
         <Section title={t.avatarEnabled ? 'Avatar' : 'Interviewer image'}>
           <div className="flex flex-wrap gap-2 mb-3">
             {(['default', 'builtin', 'custom'] as const).map((k) => (
@@ -593,6 +600,7 @@ export const TemplateEditor: React.FC = () => {
             </div>
           </div>
         </Section>
+        )}
 
         <Section title="Voice">
           <div className="flex flex-wrap gap-2 mb-3">

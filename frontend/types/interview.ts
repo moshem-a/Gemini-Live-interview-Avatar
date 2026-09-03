@@ -85,13 +85,16 @@ export type PrebuiltVoiceName = (typeof PREBUILT_VOICES)[number];
  *  - default: the system owner's embedded custom avatar (served from /defaults)
  *  - builtin: one of the Gemini built-in avatars (rendered by name)
  *  - custom: an interviewer-uploaded image stored in Cloud Storage
+ *  - none: no avatar at all — the candidate sees an animated audio bubble that
+ *    pulses while the interviewer is speaking (implies voice-only / no video).
  */
 export type AvatarSelection =
   | { kind: 'default' }
   | { kind: 'builtin'; avatarName: BuiltinAvatarName }
   // `url` is a tokenized Storage download URL (capability URL) so unauthenticated
   // candidates can fetch the asset without Storage read rules.
-  | { kind: 'custom'; url: string; mimeType: string };
+  | { kind: 'custom'; url: string; mimeType: string }
+  | { kind: 'none' };
 
 /**
  * Voice selection for a template.

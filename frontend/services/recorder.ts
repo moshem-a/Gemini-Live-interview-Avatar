@@ -24,6 +24,9 @@ export interface CompositeRecorderOptions {
 }
 
 function isSameOrigin(url: string): boolean {
+  // Self-contained data: URLs (e.g. the no-avatar bubble poster) are safe to
+  // draw — they carry no external references, so they don't taint the canvas.
+  if (url.startsWith('data:')) return true;
   if (url.startsWith('/') && !url.startsWith('//')) return true;
   try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
 }

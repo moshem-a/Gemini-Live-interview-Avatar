@@ -138,10 +138,11 @@ async function fetchAsBase64(url: string): Promise<string> {
  * Cloud Storage; built-in/prebuilt selections need no binary.
  */
 export async function resolveAssets(p: PublishedInterview): Promise<ResolvedAssets> {
-  // Avatar — only fetched when the video avatar is enabled.
+  // Avatar — only fetched when the video avatar is enabled. Voice-only and the
+  // no-avatar "bubble" mode both skip the fetch entirely.
   let avatar: ResolvedAssets['avatar'];
-  if (p.avatarEnabled === false) {
-    avatar = { kind: 'builtin', avatarName: '' }; // unused in voice-only mode
+  if (p.avatarEnabled === false || p.avatar.kind === 'none') {
+    avatar = { kind: 'builtin', avatarName: '' }; // unused in voice-only / bubble mode
   } else if (p.avatar.kind === 'builtin') {
     avatar = { kind: 'builtin', avatarName: p.avatar.avatarName };
   } else if (p.avatar.kind === 'custom') {
@@ -189,7 +190,9 @@ export function buildLiveConfig(
   chosenLanguage: LanguageCode,
   assets: ResolvedAssets,
 ): LiveConfig {
-  const audioOnly = p.avatarEnabled === false;
+  // The no-avatar "bubble" mode is inherently audio-only, even if avatarEnabled
+  // was left on, so it never tries to build a video avatar with no image.
+  const audioOnly = p.avatarEnabled === false || p.avatar.kind === 'none';
 
   const voiceConfig =
     assets.voice.kind === 'prebuilt'

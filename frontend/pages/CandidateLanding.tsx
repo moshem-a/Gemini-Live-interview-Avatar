@@ -111,6 +111,7 @@ export const CandidateLanding: React.FC = () => {
   if (error || !interview) return <Centered><span className="text-rose-500">{error}</span></Centered>;
 
   const poster = avatarPosterSrc(interview.avatar);
+  const noAvatar = interview.avatar?.kind === 'none';
   const start = () => {
     setAttempted(true);
     if (!canContinue) return;
@@ -170,10 +171,16 @@ export const CandidateLanding: React.FC = () => {
       <Card className="relative grid w-full max-w-3xl overflow-hidden md:grid-cols-2 animate-fade-up">
         {/* Visual side */}
         <div className="relative hidden md:block">
-          <img src={poster} alt="Interviewer" className="absolute inset-0 h-full w-full object-cover" />
+          {noAvatar ? (
+            <div className="absolute inset-0 bg-gradient-to-br from-brand-500 to-violet-600 flex items-center justify-center">
+              <div className="h-28 w-28 rounded-full bg-white/25 ring-1 ring-white/40 shadow-glow animate-float" />
+            </div>
+          ) : (
+            <img src={poster} alt="Interviewer" className="absolute inset-0 h-full w-full object-cover" />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
           <div className="absolute bottom-5 left-5 right-5 text-white">
-            <Badge tone="brand" className="backdrop-blur bg-white/15 text-white ring-white/20">{interview.avatarEnabled ? '🎥 Live video avatar' : '🎙️ Voice interview'}</Badge>
+            <Badge tone="brand" className="backdrop-blur bg-white/15 text-white ring-white/20">{noAvatar ? '🫧 Audio interview' : interview.avatarEnabled ? '🎥 Live video avatar' : '🎙️ Voice interview'}</Badge>
             <p className="mt-2 text-sm text-white/85">Your AI interviewer is ready when you are.</p>
           </div>
         </div>

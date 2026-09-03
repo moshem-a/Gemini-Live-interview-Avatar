@@ -12,10 +12,16 @@ interface Props {
   statusLabel?: string;
   /** Voice-only: pulse the poster while the interviewer is speaking. */
   speaking?: boolean;
+  /**
+   * No-avatar mode: hide the image/video and show an animated audio bubble that
+   * grows/shrinks while the interviewer (`speaking`) is talking, and rests
+   * quietly while the candidate speaks.
+   */
+  bubble?: boolean;
 }
 
 export const AvatarDisplay: React.FC<Props> = ({
-  videoRef, hasVideo, isConnected, isLoading, error, avatarSrc, statusLabel, speaking,
+  videoRef, hasVideo, isConnected, isLoading, error, avatarSrc, statusLabel, speaking, bubble,
 }) => {
   const [aspectRatio, setAspectRatio] = useState<number>(0.5625); // default 9:16
 
@@ -34,7 +40,7 @@ export const AvatarDisplay: React.FC<Props> = ({
         autoPlay
       />
 
-      {avatarSrc && (
+      {avatarSrc && !bubble && (
         <img
           src={avatarSrc}
           alt="AI Avatar"
@@ -48,8 +54,28 @@ export const AvatarDisplay: React.FC<Props> = ({
         />
       )}
 
-      {/* Voice-only speaking indicator (only when no video avatar is playing). */}
-      {!hasVideo && isConnected && (
+      {/* No-avatar mode: an animated audio bubble stands in for the interviewer.
+          It breathes actively while the interviewer speaks and rests otherwise. */}
+      {bubble && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          {isConnected && speaking && (
+            <>
+              <span className="absolute h-40 w-40 rounded-full bg-brand-400/40 animate-ripple" />
+              <span className="absolute h-40 w-40 rounded-full bg-brand-400/30 animate-ripple" style={{ animationDelay: '0.6s' }} />
+              <span className="absolute h-40 w-40 rounded-full bg-brand-400/20 animate-ripple" style={{ animationDelay: '1.2s' }} />
+            </>
+          )}
+          <div
+            className={`h-40 w-40 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_60px_-5px_rgba(99,102,241,0.7)] transition-transform ${
+              isConnected && speaking ? 'animate-breathe' : 'animate-breathe-idle'
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Voice-only speaking indicator (only when no video avatar is playing).
+          Suppressed in bubble mode — the bubble itself is the indicator. */}
+      {!hasVideo && !bubble && isConnected && (
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 flex items-end gap-1 h-8 z-40 pointer-events-none">
           {[0, 1, 2, 3, 4].map((i) => (
             <span
@@ -79,7 +105,7 @@ export const AvatarDisplay: React.FC<Props> = ({
 
 /** Build the poster src for an avatar selection (built-in name or custom URL). */
 export function avatarPosterSrc(
-  avatar: { kind: 'default' | 'builtin' | 'custom'; avatarName?: string; url?: string } | undefined,
+  avatar: { kind: 'default' | 'builtin' | 'custom' | 'none'; avatarName?: string; url?: string } | undefined,
 ): string {
   if (!avatar) return '/defaults/avatar.jpg';
   if (avatar.kind === 'builtin' && avatar.avatarName) {
